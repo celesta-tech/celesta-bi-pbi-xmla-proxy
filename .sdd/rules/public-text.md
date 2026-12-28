@@ -49,7 +49,8 @@ Use a placeholder where an example needs one: `user@example.com`, `YOUR_PROJECT`
 a GUID, a cloud provider's hostname, a cloud project ID in its usual forms, and a password or client secret given a
 value after `:` or `=`, in the usual spellings of its name. It reads every message, added line and new file name of the
 commits a push would publish, so a line that a later commit removes still counts. **A name, an incident or an ID that
-reads as ordinary words gets past it**: only a reader stops those.
+reads as ordinary words gets past it**: only a reader stops those. It does not read a commit author's address or the
+message of an annotated tag.
 
 It has no list of exceptions, because that would be a way around it. When it refuses harmless text, use a placeholder.
 
