@@ -14,7 +14,7 @@ SHAPES = {
     r"|azurewebsites\.net|(?:core|database|vault)\.(?:windows|azure)\.net|atlassian\.net|internal)\b",
     "a cloud project ID": r"\bprojects/(?![<{$]|your|my-)[a-z][a-z0-9-]{5,29}\b|--project[= ](?![<{$]|your|my-)[a-z][a-z0-9-]{5,29}\b"
     r"|\b[a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d{6}\b",
-    "a password or secret value": r"\b(?:password|pwd|client_?secret)\s*=\s*[\"']?(?![<{$\"'])[^\s;\"']{4,}"
+    "a password or secret value": r"\b(?:password|pwd|client_?secret)(?:=[\"']?|\s*=\s*[\"'])(?![<{$\"'])[^\s;\"']{4,}"
     # Any other spelling of the name, after : or =. The lookahead tells a value from prose and from the name of a
     # variable: quotes around one word, = right before it, or a digit or symbol in it.
     r"|(?:password|passwd|(?<!\$)pwd|client[-_ ]?secret)[\\\"'`\]]*"
@@ -30,11 +30,13 @@ def findings(lines):
     """(place, kind) of each line that has a private shape. The text itself is never returned."""
     for place, line in lines:
         line = line.replace("\0", "")  # UTF-16 text, read as UTF-8, has one beside each letter
+        # In a JSON payload an escape such as \n touches the next word, so the text between escapes is read too.
+        texts = {line, *re.split(r"\\(?:[bfnrt]|u[0-9a-fA-F]{4})", line)}
         for kind, shape in SHAPES.items():
             # A solution file names its projects by GUIDs that mean nothing outside it.
             if kind == "a GUID" and place.split(":")[0].endswith(".sln"):
                 continue
-            if re.search(shape, line, re.IGNORECASE):
+            if any(re.search(shape, text, re.IGNORECASE) for text in texts):
                 yield place, kind
 
 
@@ -47,7 +49,7 @@ def published(log):
             place, in_message = f"message of {line[1:]}", line != "\0"
         elif in_message:
             yield place, line
-        elif line.startswith("diff --git "):
+        elif line.startswith("diff --"):
             header = line
         elif line.startswith("new file mode "):  # an empty file has no +++ line
             yield header, header
