@@ -219,7 +219,7 @@ nothing of ours. The rule is checked at these points:
 A secret that was pushed is treated as leaked: it is rotated, not only deleted.
 
 **The gates.** `gates.md` is this table, with what to do when each one fails. An agent never weakens, skips or works around
-a gate: it stops and asks. The admin rollout confirms every GitHub setting the table names.
+a gate: it stops and asks. The admin rollout, after the merge, sets or confirms every GitHub setting the table names.
 
 | What could go wrong | What stops it | Where | Kind | Who may override |
 |---|---|---|---|---|
@@ -229,7 +229,7 @@ a gate: it stops and asks. The admin rollout confirms every GitHub setting the t
 | Private text with a shape is published | The private-text check | Push hook, then `text` | Blocks | Nobody: the text changes |
 | A known kind of credential is pushed | GitHub's push protection | Setting | Blocks | A person, on GitHub |
 | Code merges unreviewed, or changes after its review | One approving review, never the author's, dismissed by a later push | Setting | Blocks | Nobody |
-| `master` is changed without a pull request | Its protection, administrators included, and the local block | Setting, push hook, deny list | Blocks | Nobody |
+| `master` is changed without a pull request | Its protection, and the local block | Setting, push hook, deny list | Blocks | Nobody |
 | A released version changes | Tags that cannot be moved or deleted, and immutable releases | Setting | Blocks | Nobody: a new version is tagged |
 | An agent merges, approves, tags, releases, dispatches a workflow, changes a setting or runs `gcloud` | The local block | Deny list, and the push hook for tags | Blocks the usual spellings only | A person does it themselves |
 | A gate is weakened | The reviewer calls it out, and the pull request's description lists it | Review | Warns | The person who merges |
@@ -358,7 +358,7 @@ Found while building. None changes behaviour, scope or a gate.
 
 ### Rollout
 
-By a repository admin, never an agent. Each setting is set or confirmed, then read back with a read-only `GET`. The
+By a repository admin, never an agent, after the merge. Each setting is set or confirmed, then read back with a read-only `GET`. The
 required checks can be added only once they have run on a pull request:
 
 - Squash merging only, with `squash_merge_commit_title: PR_TITLE` and `squash_merge_commit_message: COMMIT_MESSAGES`.

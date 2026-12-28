@@ -26,12 +26,14 @@ the change under its own heading, and the reviewer calls it out. That warns and 
 | Private text with a recognisable shape is published | [The private-text check](public-text.md#the-check) | The push hook, then `text` | Before the push, rewrite the commit. In `text`, the text is already public: treat it as leaked | Nobody: the text changes |
 | A known kind of credential is pushed | GitHub's push protection | Setting | Remove it and rewrite the commit. If it was ever pushed, rotate it | A person, on GitHub |
 | Code merges unreviewed, or changes after its review | One approving review, never the author's, dismissed by a later push | Setting | Ask for the review again | Nobody |
-| `master` changes without a pull request | Its protection, administrators included, and the local block | Setting, push hook, deny list | Push the ticket's branch and open a pull request | Nobody |
+| `master` changes without a pull request | Its protection, and the local block | Setting, push hook, deny list | Push the ticket's branch and open a pull request | Nobody |
 | A released version changes | Tags that cannot be moved or deleted, and immutable releases | Setting | Tag a new version | Nobody |
 | An agent merges, approves, tags, releases, dispatches a workflow, changes a setting or runs `gcloud` | The local block | Deny list, and the push hook for tags | Stop, and hand the action to a person | A person does it themselves |
 
-`tests` and `text` are the jobs in [the workflows](../../.github/workflows/), required by the protection of `master`. A
-repository administrator sets the GitHub settings, never an agent, and confirms each one with a read-only request.
+`tests` and `text` are the jobs in [the workflows](../../.github/workflows/). The admin rollout that follows the merge of
+BI-813 sets or confirms every GitHub setting named here, with a read-only request for each: the two required checks and a
+protection of `master` that holds for administrators too are part of it. A repository administrator does it, never an
+agent.
 
 ## What warns
 
