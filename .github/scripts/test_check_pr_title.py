@@ -21,6 +21,7 @@ BAD = [
     "feat:adopt the process (BI-1)",
     "feat: adopt the process",
     "feat: adopt the process BI-1",
+    "fix: read the body as (UTF-8)",
     "feat: adopt the process(BI-1)",
     "feat: adopt the process (BI-1) now",
     "feat: adopt (BI-1) the process (BI-2)",
