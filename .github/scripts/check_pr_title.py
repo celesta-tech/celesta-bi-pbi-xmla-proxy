@@ -14,7 +14,7 @@ import sys
 
 TYPES = "feat|fix|perf|refactor|revert|docs|test|build|ci|chore"
 SUBJECT = re.compile(rf"({TYPES})(\([a-z0-9-]+\))?!?: \S.*")
-KEY = re.compile(r"\([A-Z][A-Z0-9]+-[0-9]+\)")
+KEY = re.compile(r"\(BI-[0-9]+\)")
 DEPENDABOT = re.compile(r"(build|chore|ci)\(deps(-dev)?\): bump .+")
 
 
