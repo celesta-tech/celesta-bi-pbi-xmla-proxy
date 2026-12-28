@@ -344,6 +344,18 @@ One pull request, `BI-813` into `master`, one commit per increment.
 6. **The zip stays as it is.** `release.yml`, `.gcloudignore` and the README's sentence on what the zip leaves out.
    About 10 lines. This is the risky one, because it runs only on a tag: it is proven by the archive listing above.
 
+### Deviations
+
+Found while building. None changes behaviour, scope or a gate.
+
+- **The `text` job has its own workflow, `text.yml`.** It also runs when the title or the description is edited. In one
+  file, `tests` would be skipped on an edit, and GitHub reports a skipped job as a success, over a failed run.
+- **30 test cases, and about 36 seconds**, not 25 and 26: 56 cases in all. The total is the 98.68% the prototype reached.
+- **The process text is about 3,400 lines**, not 3,000. The handbook and three of the commands came out longer.
+- **The README's link to the process** is in the last increment, with its other edit.
+- **The deny list was reworded after its trial.** It now names one GraphQL mutation, not all, because the reviewer resolves
+  threads with another, and it leads some `gh` patterns with a wildcard. The final list is tried before the rollout.
+
 ### Rollout
 
 By a repository admin, never an agent. Each setting is set or confirmed, then read back with a read-only `GET`. The
