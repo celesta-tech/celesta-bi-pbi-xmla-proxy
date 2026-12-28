@@ -346,7 +346,7 @@ One pull request, `BI-813` into `master`, one commit per increment.
 
 ### Deviations
 
-Found while building. None changes behaviour, scope or a gate.
+Found while building. None changes behaviour or scope. The last one changes a gate.
 
 - **The `text` job has its own workflow, `text.yml`.** It also runs when the title or the description is edited. In one
   file, `tests` would be skipped on an edit, and GitHub reports a skipped job as a success, over a failed run.
