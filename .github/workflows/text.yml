@@ -1,0 +1,32 @@
+name: text
+
+# Checks a pull request's title and looks for private text. Its own workflow, because it also runs when the title or
+# the description is edited: a job of ci.yml skipped on an edit would report success over a failed run.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  text:
+    runs-on: ubuntu-latest
+    env: # never interpolated into a run block, which would execute them
+      TITLE: ${{ github.event.pull_request.title }}
+      DESCRIPTION: ${{ github.event.pull_request.body }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the title
+        run: python3 .github/scripts/check_pr_title.py
+
+      - name: Look for private text in the title and the description
+        if: ${{ !cancelled() }}
+        run: printf '%s\n%s\n' "$TITLE" "$DESCRIPTION" | python3 .github/scripts/check_private_text.py
+
+      - name: Look for private text in the commits
+        if: ${{ !cancelled() }}
+        run: python3 .github/scripts/check_private_text.py --range HEAD --not origin/master
