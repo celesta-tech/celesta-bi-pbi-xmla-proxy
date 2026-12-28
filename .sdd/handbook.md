@@ -380,10 +380,11 @@ that has not been merged. The folder means merged, and the tag says which versio
 > [!CAUTION]
 > **A released plan is a historical record, not a source of information**
 >
-> Plans are kept for history and are never updated after release. Consult one for context, never for current
-> behaviour. Current behaviour lives in the code, in its comments, and in the [decisions](decisions/) and rules that
-> explain why it is that way. This is also why several items touching one file do not reconcile their plans. Each
-> plan records one delivery, and the code and its documentation are where the combined picture stays current.
+> Plans are kept for history and are never updated after release. The one exception is a ticket that delivers more:
+> `/implement` moves its plan back to `plans/` first. Consult one for context, never for current behaviour. Current
+> behaviour lives in the code, in its comments, and in the [decisions](decisions/) and rules that explain why it is
+> that way. This is also why several items touching one file do not reconcile their plans. Each plan records one
+> delivery, and the code and its documentation are where the combined picture stays current.
 
 ---
 
