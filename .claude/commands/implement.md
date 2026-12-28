@@ -217,7 +217,8 @@ the ticket's key and the plan's path, and tell it to:
   gh api graphql -f query='mutation { resolveReviewThread(input: {threadId: "<id>"}) { thread { isResolved } } }'
   ```
 
-- Post the new findings in one review, from a JSON payload written outside the repository:
+- Post nothing about a defect with a security consequence, not even that there is one. It goes in what you return.
+- Post the other new findings in one review, from a JSON payload written outside the repository:
   `{"event": "COMMENT", "body": "<summary>", "comments": [{"path", "line", "side": "RIGHT", "body"}]}`. GitHub rejects the
   whole review over one comment that is not on a line of the diff, so check every anchor first. The summary opens
   `Reviewer #<round>`, counts the findings by grade, and lists the changes to a gate.
@@ -229,11 +230,14 @@ the ticket's key and the plan's path, and tell it to:
   ```
 
 - Start every comment with `Reviewer:` and its grade, and give it a suggestion that can be applied as is.
-  **Request changes**: a defect, private text, a security or reliability risk, or something of the ticket missing.
+  **Request changes**: a defect, private text, a reliability risk, or something of the ticket missing.
   **Should fix**: a gap that will cost a later reader, but is not wrong yet. **Nit**: wording or formatting only.
 - Edit no file of the repository, change no branch, and leave the pull request's state alone.
-- Return only the review's URL, the comments it posted and the threads it resolved, or `nothing to add`, which it also
-  says on the pull request in its first round.
+- Return only the review's URL, the comments it posted, the threads it resolved and any defect with a security
+  consequence, or `nothing to add`, which it also says on the pull request in its first round.
+
+**A defect with a security consequence that it returns** goes to the developer, who takes it to Jira. Write nothing about
+it here, in a test, a commit or a comment.
 
 Then take each open comment in turn:
 
