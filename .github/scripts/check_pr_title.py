@@ -5,8 +5,8 @@ A Dependabot title has no key, because automation opens it and it delivers no ti
 
     python .github/scripts/check_pr_title.py "feat(proxy): name the failed query in the response (BI-813)"
 
-CI passes the title in the TITLE environment variable instead: anyone can write a title, and an expression inside a
-run block would execute it.
+CI passes the title in the TITLE environment variable instead, and who opened the pull request in AUTHOR: anyone can
+write a title, and an expression inside a run block would execute it.
 """
 import os
 import re
@@ -21,7 +21,7 @@ DEPENDABOT = re.compile(r"(build|chore|ci)\(deps(-dev)?\): bump .+")
 def problem(title):
     """What is wrong with the title, or None."""
     keys = KEY.findall(title)
-    if DEPENDABOT.fullmatch(title) and not keys:
+    if os.environ.get("AUTHOR") == "dependabot[bot]" and DEPENDABOT.fullmatch(title) and not keys:
         return None
     if not SUBJECT.fullmatch(title):
         return f"the title does not read `type(scope): description (BI-n)`, with type one of {TYPES}"
