@@ -20,6 +20,10 @@ In a file, a commit message, a branch name, a pull request or a review comment:
 **It goes in Jira**, and the text here says what a reader needs without it: "read in the calling repository", never what
 that repository does. A GitHub user name is public, and is not an account in this sense.
 
+**The approving review is published here too**, whoever or whatever writes it, and its author may have read private
+repositories and the ticket. It names no other repository, nothing of the ticket beyond its key, and no private name. A
+concern that needs one is written in general terms, and the detail goes to the ticket.
+
 Use a placeholder where an example needs one: `user@example.com`, `YOUR_PROJECT`, a GUID of zeros.
 
 > [!CAUTION]

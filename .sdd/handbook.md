@@ -477,7 +477,7 @@ green on the head to merge. Commit messages and the pull request title follow
 The approving review is given by an automated reviewer or by a person, and either one is enough. It is asked for once
 the review rounds have ended and the plan is filed. It is never the author's own, and a later push dismisses it. It judges
 whether the change delivers what the ticket asks, within its scope and guardrails, and whether the design is sound for
-its context.
+its context. Its text is public, so it follows [the public-text rule](rules/public-text.md#what-is-never-written-here).
 
 A person makes the merge, whoever approved, and owns that decision, because the next tag ships it
 ([the decision](decisions/a-merge-needs-the-review-rounds-and-an-approving-review.md)).
