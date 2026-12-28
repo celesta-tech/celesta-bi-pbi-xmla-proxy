@@ -46,9 +46,10 @@ Use a placeholder where an example needs one: `user@example.com`, `YOUR_PROJECT`
 ## The check
 
 [The script](../../.github/scripts/check_private_text.py) knows shapes, not meaning: an e-mail or service account address,
-a GUID, a cloud provider's hostname, a cloud project ID in its usual forms, and a password or secret given a value. It
-reads every added line and message of the commits a push would publish, so a line that a later commit removes still
-counts. **A name, an incident or an ID that reads as ordinary words gets past it**: only a reader stops those.
+a GUID, a cloud provider's hostname, a cloud project ID in its usual forms, and a password or client secret given a
+value after `:` or `=`, in the usual spellings of its name. It reads every message, added line and new file name of the
+commits a push would publish, so a line that a later commit removes still counts. **A name, an incident or an ID that
+reads as ordinary words gets past it**: only a reader stops those.
 
 It has no list of exceptions, because that would be a way around it. When it refuses harmless text, use a placeholder.
 
