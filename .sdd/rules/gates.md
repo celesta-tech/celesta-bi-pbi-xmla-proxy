@@ -21,7 +21,7 @@ the change under its own heading, and the reviewer calls it out. That warns and 
 | What could go wrong | What stops it | Where | When it fails | Who may override |
 |---|---|---|---|---|
 | A change breaks the proxy | The suite | `tests` | Fix the code. Never the assertion, unless the plan changes that behaviour | Nobody |
-| A changed line or branch is untested, or the total falls | [The coverage gate](dotnet.md#the-coverage-gate) | `tests` | Add the test, or remove the code that cannot run | Nobody |
+| A changed line or branch is untested, or the total goes under the recorded minimum | [The coverage gate](dotnet.md#the-coverage-gate) | `tests` | Add the test, or remove the code that cannot run | Nobody |
 | A merged commit does not name its ticket | The title check | `text` | Edit the title: the check runs again | Nobody |
 | Private text with a recognisable shape is published | [The private-text check](public-text.md#the-check) | The push hook, then `text` | Before the push, rewrite the commit. In `text`, the text is already public: treat it as leaked | Nobody: the text changes |
 | A known kind of credential is pushed | GitHub's push protection | Setting | Remove it and rewrite the commit. If it was ever pushed, rotate it | A person, on GitHub |
