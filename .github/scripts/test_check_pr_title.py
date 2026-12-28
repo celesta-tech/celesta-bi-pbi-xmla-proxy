@@ -2,6 +2,7 @@ import os
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 import check_pr_title
 
@@ -9,6 +10,8 @@ GOOD = [
     "docs(sdd): adopt a spec-driven delivery process (BI-813)",
     "fix: keep UTF-8 in column names (BI-1)",
     "feat(proxy)!: rename a response field (BI-1)",
+]
+DEPENDABOT = [
     "chore(deps): bump xunit from 2.6.6 to 2.9.0",
     "build(deps-dev): bump coverlet.collector from 6.0.0 to 6.0.2",
 ]
@@ -31,10 +34,17 @@ BAD = [
 
 
 class CheckPrTitle(unittest.TestCase):
-    def test_passes_the_convention_and_dependabot(self):
+    def test_passes_the_convention(self):
         for title in GOOD:
             with self.subTest(title):
                 self.assertIsNone(check_pr_title.problem(title))
+
+    def test_passes_a_title_without_a_key_from_dependabot_only(self):
+        for title in DEPENDABOT:
+            with self.subTest(title):
+                self.assertIsNotNone(check_pr_title.problem(title))
+                with mock.patch.dict(os.environ, AUTHOR="dependabot[bot]"):
+                    self.assertIsNone(check_pr_title.problem(title))
 
     def test_refuses_anything_else(self):
         for title in BAD:
