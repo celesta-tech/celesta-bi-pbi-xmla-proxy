@@ -259,7 +259,8 @@ Then take each open comment in turn:
    rebase of what is pushed. Rerun step 5's checks when the merge touched the code.
 3. Move the plan in the last commit: `git mv .sdd/plans/<file> .sdd/released-plans/`, correct the links in it and to
    it, and push. The `docs(sdd)` commit goes in now, because a push after the approval dismisses it.
-4. Bring the description up to date, checked as in step 7: `gh pr edit <number> --body-file <file>`.
+4. Bring the description up to date, checked as in step 7: `gh pr edit <number> --body-file <file>`. Its link to the plan
+   names the filed plan by commit, `blob/<sha>/.sdd/released-plans/<file>`, because the branch is deleted at the merge.
 5. Wait for `tests` and `text` to be green on the head.
 6. Ask with `AskUserQuestion` whether to mark it ready. On a yes, `gh pr ready <number>`, and move the ticket to To
    review.
