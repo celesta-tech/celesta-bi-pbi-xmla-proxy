@@ -1,0 +1,66 @@
+# Public text
+
+Anyone can read this repository, its pull requests and its whole history. A deleted line stays in the history. This rule
+outranks every other one.
+
+---
+
+## What is never written here
+
+In a file, a commit message, a branch name, a pull request or a review comment:
+
+- a secret: a password, a client secret, a token, a connection string that holds one
+- a project ID, an account or a hostname
+- a customer's name, or anything taken from a customer's data
+- an incident's details
+- how a private repository works, beyond what this repository's public files already say
+- a security defect that is not fixed and deployed yet, in the text or in a test that shows it
+- anything else that should be private
+
+**It goes in Jira**, and the text here says what a reader needs without it: "read in the calling repository", never what
+that repository does. A GitHub user name is public, and is not an account in this sense.
+
+Use a placeholder where an example needs one: `user@example.com`, `YOUR_PROJECT`, a GUID of zeros.
+
+> [!CAUTION]
+> **A pushed secret is a leaked secret**
+>
+> It is rotated, not only deleted. Say so to the person at once.
+
+---
+
+## Where it is checked
+
+| Where | What is checked | On a finding |
+|---|---|---|
+| `/plan`, before the plan is pushed | The plan | Rewritten before any push |
+| `/implement`, before each push, and before it opens or edits the pull request or posts a comment | The diff, the commit messages and the text about to be posted, read against this rule and passed through the check | Fixed first. When it is already in an unpushed commit, that commit is rewritten |
+| The push hook | The shapes, in the commits and their messages | The push is refused |
+| The `text` job | The shapes, there and in the title and the description | A red check. The text is already public, so it is treated as leaked |
+| The `reviewer-agent`, each round | Everything the pull request publishes, read against this rule | Blocking. The comment names the place and the kind, and never quotes the text |
+
+## The check
+
+[The script](../../.github/scripts/check_private_text.py) knows shapes, not meaning: an e-mail or service account address,
+a GUID, a cloud provider's hostname, a cloud project ID in its usual forms, and a password or secret given a value. It
+reads every added line and message of the commits a push would publish, so a line that a later commit removes still
+counts. **A name, an incident or an ID that reads as ordinary words gets past it**: only a reader stops those.
+
+It has no list of exceptions, because that would be a way around it. When it refuses harmless text, use a placeholder.
+
+```bash
+# The commits a push would publish, as the push hook checks them
+python .github/scripts/check_private_text.py --range HEAD --not --remotes
+```
+
+```bash
+# Any other text, such as a pull request's description
+python .github/scripts/check_private_text.py < <file>
+```
+
+---
+
+## See Also
+
+- [The gates](gates.md) for how strong each check is
+- [The decision](../decisions/nothing-private-is-written-here.md) for why the repository stays public
