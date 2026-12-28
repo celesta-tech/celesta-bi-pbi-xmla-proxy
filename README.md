@@ -4,6 +4,8 @@ A Google Cloud Function that acts as a proxy for Power BI XMLA endpoints, enabli
 
 It is primarily designed to enable RLS testing, which is otherwise not natively supported by the PowerBI service API.
 
+To change it, start with [the development process](.sdd/README.md).
+
 ## Overview
 
 This function mimics the Power BI service endpoint `POST https://api.powerbi.com/v1.0/myorg/datasets/{datasetId}/executeQueries` by connecting to Power BI datasets through their XMLA endpoints using Azure AD authentication.
@@ -108,7 +110,7 @@ This repo does not deploy itself. Instead, each release publishes an **immutable
 Releases are cut as plain semver git tags of the form `vX.Y.Z` (e.g. `v0.1.0`). Pushing such a tag triggers the [`release` workflow](.github/workflows/release.yml), which:
 
 1. runs `dotnet test` — no artifact is published for a failing commit;
-2. packages the deployable **source zip** from the tagged tree, in the layout the GCP .NET buildpack expects: a single `.csproj` plus `Function.cs` at the zip root, with the test project and the `.sln` excluded;
+2. packages the deployable **source zip** from the tagged tree, in the layout the GCP .NET buildpack expects: a single `.csproj` plus `Function.cs` at the zip root, with the test project, the `.sln`, `.github/` and the development process (`.sdd/`, `.claude/`, `CLAUDE.md`) excluded;
 3. publishes the zip as an immutable asset on a GitHub Release for that tag. The tag and its asset are created exactly once.
 
 ### Runtime contract
