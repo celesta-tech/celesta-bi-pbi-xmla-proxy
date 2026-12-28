@@ -68,9 +68,12 @@ internal sealed class FakeXmlaConnectionFactory : IXmlaConnectionFactory
 
     public int CreateCalls { get; private set; }
 
+    public string? ConnectionString { get; private set; }
+
     public IXmlaConnection Create(string connectionString)
     {
         CreateCalls++;
+        ConnectionString = connectionString;
         return _connection;
     }
 }

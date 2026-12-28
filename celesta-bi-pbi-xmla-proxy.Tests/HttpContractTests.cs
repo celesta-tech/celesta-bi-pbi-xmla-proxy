@@ -111,4 +111,42 @@ public class HttpContractTests
         var json = JsonDocument.Parse(responseBody).RootElement;
         json.GetProperty("error").GetString().Should().Be("Invalid body");
     }
+
+    [Theory]
+    [InlineData("x-pbi-tenant-id")]
+    [InlineData("x-pbi-client-id")]
+    [InlineData("x-pbi-client-secret")]
+    [InlineData("x-pbi-xmla-endpoint")]
+    [InlineData("x-pbi-dataset-name")]
+    public async Task Each_missing_header_is_named_in_the_400(string header)
+    {
+        var sut = new Function();
+        var headers = HttpContextFactory.BuildRequiredHeaders();
+        headers.Remove(header);
+        var context = HttpContextFactory.CreateContext(method: "POST", body: "{}", headers: headers);
+
+        await sut.HandleAsync(context);
+        var responseBody = await HttpContextFactory.ReadResponseBodyAsync(context);
+
+        context.Response.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+        JsonDocument.Parse(responseBody).RootElement
+            .GetProperty("detail").GetString().Should().Be($"{header} header is required");
+    }
+
+    [Fact]
+    public async Task Json_null_body_returns_400()
+    {
+        var sut = new Function();
+        var context = HttpContextFactory.CreateContext(
+            method: "POST",
+            body: "null",
+            headers: HttpContextFactory.BuildRequiredHeaders());
+
+        await sut.HandleAsync(context);
+        var responseBody = await HttpContextFactory.ReadResponseBodyAsync(context);
+
+        context.Response.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+        JsonDocument.Parse(responseBody).RootElement
+            .GetProperty("detail").GetString().Should().Be("Request body must contain at least one Query");
+    }
 }
