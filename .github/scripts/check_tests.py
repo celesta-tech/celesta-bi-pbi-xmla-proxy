@@ -27,10 +27,10 @@ def script_problems(folder, name, text, files):
     if folder != SCRIPTS:
         yield f"is outside {SCRIPTS}, the one folder whose scripts are checked and tested"
     elif name.startswith("test_"):
-        if re.search(r"^\s*self\.skipTest\(", text, re.MULTILINE):
+        if re.search(r"^[^\"'\n]*\bself\.skipTest\(", text, re.MULTILINE):
             yield "skips a test"
-        if re.search(r"^class \w+:|^    def (?!test_|setUp|tearDown|_)", text, re.MULTILINE):
-            yield "holds a class or a method the runner never calls"
+        if re.search(r"^class \w+:|^(async )?def test|^    (class |async |def (?!test_|setUp|tearDown|_))", text, re.M):
+            yield "holds a class or a function the runner never runs"
     elif re.search(r"\(.*TestCase\)", text):
         yield "holds tests, but the runner reads only test_*.py"
     elif f"{SCRIPTS}/test_{name}" not in files:
