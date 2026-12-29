@@ -122,12 +122,19 @@ the Agreement. Then select the checks from the diff, not from memory:
 | Anything | The public-text check below |
 
 **Before every push**, read the commit messages against [the commit
-convention](../../.sdd/rules/commit-convention.md), since nothing else checks them, read the diff and the messages against
-[public text](../../.sdd/rules/public-text.md), and run:
+convention](../../.sdd/rules/commit-convention.md), since nothing else checks their footer and
+wording, read the diff and the messages against [public text](../../.sdd/rules/public-text.md), and run:
 
 ```bash
 # What a push would publish, against the shapes that are never published
 python .github/scripts/check_private_text.py --range HEAD --not --remotes
+```
+
+```bash
+# Each commit's subject, against the same grammar as the title
+git log --no-merges --format=%s origin/master..HEAD | while read -r subject; do
+  python .github/scripts/check_pr_title.py "$subject" || echo "refused: $subject"
+done
 ```
 
 A finding in an unpushed commit is fixed by rewriting that commit, since a later one would still publish it.

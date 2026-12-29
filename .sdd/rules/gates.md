@@ -12,9 +12,9 @@ CI checks what a machine can judge, and blocks. The agent checks the rest: `/imp
 
 | Convention | The rule | What checks it | Locally |
 |---|---|---|---|
-| Commit messages | [The grammar](commit-convention.md#the-grammar) and the `Refs:` footer | The agent. A pull request is squashed, so only its title reaches `master` as a subject | `git log --format=%B origin/master..HEAD`, read against the rule |
+| Commit messages | [The grammar](commit-convention.md#the-grammar) and the `Refs:` footer | The agent: it runs the title check on each subject and reads the rest. A pull request is squashed, so only its title reaches `master` as a subject | `git log --format=%B origin/master..HEAD`, read against the rule |
 | Pull request title | [The same grammar](commit-convention.md#the-grammar), with the ticket's key | CI, `text`. Nobody may override it: edit the title and it runs again | `python .github/scripts/check_pr_title.py "<title>"` |
-| Merge method | [Squash and merge](commit-convention.md#the-merge-method), with the title as the subject | A GitHub setting, which only a repository administrator changes, and the person who merges | `gh api repos/{owner}/{repo} --jq '{allow_squash_merge, allow_merge_commit, allow_rebase_merge}'` |
+| Merge method | [Squash and merge](commit-convention.md#the-merge-method), with the title as the subject | A GitHub setting, which only a repository administrator changes, and the person who merges | `gh api repos/{owner}/{repo} --jq '{allow_squash_merge, allow_merge_commit, allow_rebase_merge, squash_merge_commit_title}'`, where the last is `PR_TITLE` |
 | Code style | [Code style](dotnet.md#code-style) | CI, `tests`: the .NET formatter and analyzers, ruff for the scripts, actionlint for the workflows | [The commands](dotnet.md#code-style) |
 | Test conventions | [Tests](dotnet.md#tests) | CI, `tests`, for a test that is skipped or would never run. The agent for what a test is worth | [The commands](dotnet.md#code-style), then the test read against the rule |
 
@@ -57,6 +57,7 @@ agent.
 | What could go wrong | What points it out |
 |---|---|
 | A gate is weakened | The reviewer, and the pull request's description |
+| A package the projects reference has a published advisory | A warning `dotnet test` prints in `tests`. Raise it to the person: the upgrade is its own ticket |
 
 ## What rests on a person
 

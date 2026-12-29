@@ -43,7 +43,7 @@ dotnet format celesta-bi-pbi-xmla-proxy.sln --verify-no-changes
 
 ```bash
 # The SDK's analyzers and xunit's, with every finding an error
-dotnet build -c Release --no-incremental -warnaserror -p:AnalysisMode=Recommended
+dotnet build -c Release --no-incremental -warnaserror -p:AnalysisMode=Recommended -p:NuGetAudit=false
 ```
 
 ```bash
@@ -61,6 +61,8 @@ docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.8 -color=false
 python .github/scripts/check_tests.py
 ```
 
+- **An advisory on a package is not a finding.** `NuGetAudit=false` leaves it to `dotnet test`, which prints it as a warning
+  ([the gates](gates.md#what-warns)).
 - **Fix the finding.** When the fix would change what the code does, suppress that one line, naming the rule and the
   reason: `#pragma warning disable <rule> // <reason>`, restored on the next line, or `# noqa: <rule> - <reason>`.
 - **A rule is switched off for a file or a folder only in the two configuration files**, with its reason above it.

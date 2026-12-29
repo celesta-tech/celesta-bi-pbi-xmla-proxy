@@ -81,7 +81,7 @@ whether there was a reason worth writing down.
 | [A change across repositories has a ticket and a plan in each](a-change-across-repositories-has-a-ticket-and-a-plan-in-each.md) | Why the tickets are linked rather than shared. |
 | [An urgent change is a Story or a Bug taken first](an-urgent-change-is-a-story-or-a-bug-taken-first.md) | Why there is no urgent issue type, path or release. |
 | [The ticket's status follows the stage](the-tickets-status-follows-the-stage.md) | Why the commands move the ticket, one transition at a time. |
-| [A changed line is fully covered and the total never falls](a-changed-line-is-fully-covered-and-the-total-never-falls.md) | Why coverage blocks, counts branches and has no exclusion list, and why nothing else is gated. |
+| [A changed line is fully covered and the total never falls](a-changed-line-is-fully-covered-and-the-total-never-falls.md) | Why coverage blocks, counts branches and has no exclusion list, and why duplication and mutation are not gated. |
 | [Which gates block, which warn and which rest on a person](which-gates-block-which-warn-and-which-rest-on-a-person.md) | Why a change to a gate is announced and not blocked, and why the local blocks never stand alone. |
 
 ---
