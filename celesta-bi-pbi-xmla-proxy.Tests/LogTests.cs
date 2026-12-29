@@ -96,8 +96,10 @@ public class LogTests
         hang.Set();
     }
 
-    [Fact]
-    public async Task Hang_is_logged_with_the_step_and_nothing_follows_it()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Hang_is_logged_with_the_step_and_nothing_follows_it(bool refused)
     {
         using var hang = new ManualResetEventSlim();
         using var disposals = new SemaphoreSlim(0);
@@ -105,6 +107,11 @@ public class LogTests
             onExecuteReader: () =>
             {
                 hang.Wait();
+                if (refused)
+                {
+                    throw new XmlaModelQueryException("too late", null!);
+                }
+
                 throw new XmlaException("too late", null!);
             },
             onDispose: () => disposals.Release());
@@ -112,10 +119,10 @@ public class LogTests
 
         var lines = Parse(await ConsoleCapture.RunAsync(async () =>
         {
-            await sut.HandleAsync(CreateContext(user: "user@example.com"));
-            await disposals.WaitAsync();
+            await sut.HandleAsync(CreateContext(user: "user@example.com", queries: 2));
+            (await disposals.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeTrue("the connection is disposed at the limit");
             hang.Set();
-            await disposals.WaitAsync(); // The call that hung has ended.
+            (await disposals.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeTrue("the call that hung has ended");
         }));
 
         lines.TakeLast(2).Select(Shape).Should().Equal(

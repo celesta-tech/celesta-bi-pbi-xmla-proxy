@@ -184,8 +184,10 @@ public class TimeLimitTests
     public async Task Request_after_three_that_hang_gets_its_own_answer()
     {
         using var hang = new ManualResetEventSlim();
+        var onPool = false;
         var stuck = new FakeXmlaConnection(onOpen: _ =>
         {
+            onPool |= Thread.CurrentThread.IsThreadPoolThread;
             hang.Wait();
             return null;
         });
@@ -203,6 +205,7 @@ public class TimeLimitTests
         context.Response.StatusCode.Should().Be(StatusCodes.Status200OK);
         (await HttpContextFactory.ReadResponseBodyAsync(context)).Should().Contain("\"Mine\":7");
         stuck.OpenCalls.Should().Be(3);
+        onPool.Should().BeFalse("calls that hang on the pool would delay the timer that answers");
         hang.Set();
     }
 
