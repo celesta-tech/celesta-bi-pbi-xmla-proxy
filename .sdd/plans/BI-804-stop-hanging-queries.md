@@ -344,7 +344,7 @@ None. What stays unknown about Power BI itself needs these logs first, and nothi
   default of 60. Rafael Duarte, 2026-12-29, as part of the decision on the caller's retries.
 - [x] Q3: What is logged in place of the account? -> An HMAC-SHA256 of the address, keyed with the client secret the
   request carries, its first 12 hexadecimal characters. Chosen while planning, with the reasons under
-  [Design](#design). Rafael Duarte was told and has not objected.
+  [Design](#design). Confirmed with the plan, Rafael Duarte, 2026-12-29.
 - [x] Q4: Does anything else call the proxy? -> The only known caller is our own function; evidence in Jira.
 - [x] Q5: Who retries? -> Only the caller. Rafael Duarte, 2026-12-29.
 - [x] Q6: What stops a hang? -> Giving up on the wait, with `Dispose()` and `Timeout` behind it. By experiment, above.
@@ -356,5 +356,5 @@ None. What stays unknown about Power BI itself needs these logs first, and nothi
 
 ## Confirmations
 
-- Product-alignment:
-- Technical-readiness:
+- Product-alignment: Rafael Duarte, 2026-12-29
+- Technical-readiness: Rafael Duarte, 2026-12-29
