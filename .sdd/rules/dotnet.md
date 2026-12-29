@@ -18,7 +18,8 @@ dotnet test -c Release
 dotnet test -c Release --filter FullyQualifiedName~TimeLimitTests
 ```
 
-The tests run one at a time, because some replace the console output.
+Most of the time goes into tests that wait for a time limit. They run one at a time, because some replace the console
+output.
 
 ---
 
@@ -28,9 +29,11 @@ The tests run one at a time, because some replace the console output.
 - **A caller reads the contract.** A header, a body field, a status code or a log field changes only when the plan says
   so, and [README.md](../../README.md) changes with it.
 - **The function tries once.** Retrying is the caller's, which knows how long it can wait.
-- **A request ends before the caller gives up.** A change to a time limit says in the plan how long the slowest request
-  can take, and names the limits of the caller and the deployment. Their values stay in Jira
+- **A request ends before the caller gives up.** A change to [the time limit](../glossary.md#time-limit) says in the plan
+  how long the slowest request can take, and names the limits of the caller and the deployment. Their values stay in Jira
   ([public text](public-text.md)).
+- **A call to Power BI runs inside the time limit**, never on the thread of the request. No setting of the client ends
+  every hang.
 - **Status codes come from the exception's type**, never from its message.
 
 ## Code style

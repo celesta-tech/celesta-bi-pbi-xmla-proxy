@@ -17,6 +17,8 @@ namespace Celesta.Bi.Pbi.XmlaProxy.Tests;
 /// </summary>
 public class AdomdAdapterTests
 {
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+
     [Fact]
     public void Rows_are_read_in_order_with_their_column_names()
     {
@@ -60,7 +62,7 @@ public class AdomdAdapterTests
     public void Refused_connection_becomes_an_xmla_error()
     {
         var endpoint = $"http://127.0.0.1:{XmlaStandIn.FreePort()}/";
-        using var connection = new AdomdXmlaConnectionFactory().Create(XmlaStandIn.ConnectionStringFor(endpoint));
+        using var connection = new AdomdXmlaConnectionFactory().Create(XmlaStandIn.ConnectionStringFor(endpoint), Timeout);
 
         var open = connection.Open;
 
@@ -93,7 +95,7 @@ public class AdomdAdapterTests
 
     private static List<(string, object)> ReadAll(XmlaStandIn server)
     {
-        using var connection = new AdomdXmlaConnectionFactory().Create(server.ConnectionString);
+        using var connection = new AdomdXmlaConnectionFactory().Create(server.ConnectionString, Timeout);
         connection.Open();
         using var command = connection.CreateCommand("EVALUATE T");
         using var reader = command.ExecuteReader();

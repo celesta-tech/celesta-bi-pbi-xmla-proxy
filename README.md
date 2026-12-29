@@ -63,9 +63,17 @@ Every response — success, validation failure, or error — carries an `x-reque
 | `500 Internal Server Error` | An unclassified unhandled error. |
 | `501 Not Implemented` | The request used a method other than `POST`. |
 | `502 Bad Gateway` | A dependency/transport fault talking to the XMLA endpoint (ADOMD, socket, IO or HTTP error). |
-| `504 Gateway Timeout` | The upstream operation timed out, or a non-caller cancellation occurred. |
+| `504 Gateway Timeout` | Power BI did not answer within [the time limit](#time-limit), or the operation was cancelled by something other than the caller. |
 
 `5xx` responses use the body shape `{ "error", "detail", "requestId", "exceptionType" }`. Top-level status classification is **type-driven** (based on the exception type in the chain), not derived from message text.
+
+### Time limit
+
+The function waits for Power BI for at most 50 seconds in a request. That covers opening the connection, every query and reading the answers. What is still unanswered then is given up, and the caller gets a `504`.
+
+Each query also carries a limit of 55 seconds, which asks Power BI to stop a query the function has given up on.
+
+Do not deploy the function with a request timeout under the platform's default of 60 seconds. The platform would then end the request first, with an answer of its own.
 
 ### Structured logging
 

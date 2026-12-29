@@ -8,7 +8,10 @@ namespace Celesta.Bi.Pbi.XmlaProxy.Xmla;
 /// </summary>
 internal interface IXmlaConnectionFactory
 {
-    IXmlaConnection Create(string connectionString);
+    /// <summary>
+    /// <paramref name="timeout"/> goes to Power BI with each query, as the time after which it stops by itself.
+    /// </summary>
+    IXmlaConnection Create(string connectionString, TimeSpan timeout);
 }
 
 /// <summary>A connection to an XMLA endpoint. Mirrors the slice of AdomdConnection the function uses.</summary>

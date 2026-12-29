@@ -6,8 +6,8 @@ namespace Celesta.Bi.Pbi.XmlaProxy.Xmla;
 /// <summary>Production factory: creates connections backed by the real ADOMD client.</summary>
 internal sealed class AdomdXmlaConnectionFactory : IXmlaConnectionFactory
 {
-    public IXmlaConnection Create(string connectionString)
-        => new AdomdXmlaConnection(new AdomdConnection(connectionString));
+    public IXmlaConnection Create(string connectionString, TimeSpan timeout)
+        => new AdomdXmlaConnection(new AdomdConnection($"{connectionString}Timeout={(int)timeout.TotalSeconds};"));
 }
 
 /// <summary>

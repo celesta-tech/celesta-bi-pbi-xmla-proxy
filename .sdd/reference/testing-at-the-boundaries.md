@@ -28,7 +28,7 @@ boundary.
 | Something missing | A header, the body, a message on an exception |
 | Something empty or null | A `null` body, an empty impersonated user, a query with no text |
 | Something in the wrong form | A body that is not JSON |
-| Something that arrives late | An error after the first row |
+| Something that arrives late, or never | An error after the first row, a query with no answer |
 | Something not recognised | An XMLA answer of an unknown shape |
 
 For each one, decide what should happen and assert it. "It did not throw" is not a decision.

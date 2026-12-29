@@ -1,6 +1,7 @@
 using Google.Cloud.Functions.Framework;
 using Microsoft.AspNetCore.Http;
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using Celesta.Bi.Pbi.XmlaProxy.Xmla;
 using System.Text.Json;
@@ -31,17 +32,29 @@ public sealed class QueryItem
 
 public class Function : IHttpFunction
 {
+    // How long a request waits for Power BI, from opening the connection to closing it. A platform ends a request after
+    // 60 seconds by default: ten are left to start, to read the request and to answer.
+    private static readonly TimeSpan PowerBiLimit = TimeSpan.FromSeconds(50);
+
+    // Power BI is told to stop a query this long after the limit. With the same limit its own timeout could come first,
+    // as the error of a refused query, and the caller would not know that it can try again.
+    private static readonly TimeSpan PowerBiMargin = TimeSpan.FromSeconds(5);
+
     private readonly IXmlaConnectionFactory _connectionFactory;
+    private readonly TimeSpan _limit;
 
     /// <summary>Production constructor used by the Functions Framework: connects via real ADOMD.</summary>
     public Function() : this(new AdomdXmlaConnectionFactory())
     {
     }
 
-    /// <summary>Test seam: injects an XMLA connection factory (e.g. a fake) without a live endpoint.</summary>
-    internal Function(IXmlaConnectionFactory connectionFactory)
+    /// <summary>
+    /// Test seam: injects an XMLA connection factory (e.g. a fake) without a live endpoint, and a shorter limit.
+    /// </summary>
+    internal Function(IXmlaConnectionFactory connectionFactory, TimeSpan? limit = null)
     {
         _connectionFactory = connectionFactory;
+        _limit = limit ?? PowerBiLimit;
     }
 
     // ASP.NET Core's StatusCodes class does not define 499 (it is a non-standard
@@ -189,93 +202,13 @@ public class Function : IHttpFunction
         {
             connectionString += $"EffectiveUserName={body.ImpersonatedUserName};";
         }
-        using IXmlaConnection connection = _connectionFactory.Create(connectionString);
+        IXmlaConnection connection = _connectionFactory.Create(connectionString, _limit + PowerBiMargin);
 
         try
         {
-            // Opening the connection to Pbi XMLA endpoint
             context.RequestAborted.ThrowIfCancellationRequested();
-            connection.Open();
-
-            Log(SeverityInfo, "XMLA connection opened.", requestId, "connection_open");
-
-            var allGood = true;
-
-            // Now we process the query one by one.
-            // The result object, will be return in the response body
-            // The format return matches the PowerBI executeQueries response
-            // Refer to https://learn.microsoft.com/en-us/rest/api/power-bi/datasets/execute-queries for more information
-            var results = new List<object>();
-            for (var queryIndex = 0; queryIndex < body.Queries.Count; queryIndex++)
-            {
-                var queryItem = body.Queries[queryIndex];
-                var operationName = $"query execution ({queryIndex + 1}/{body.Queries.Count})";
-                using var command = connection.CreateCommand(queryItem.Query);
-                try
-                {
-                    context.RequestAborted.ThrowIfCancellationRequested();
-                    using var reader = command.ExecuteReader();
-                    var rows = new List<Dictionary<string, object>>();
-
-                    while (reader.Read())
-                    {
-                        var row = new Dictionary<string, object>();
-                        for (int i = 0; i < reader.FieldCount; i++)
-                        {
-                            row[reader.GetName(i)] = reader.GetValue(i);
-                        }
-                        rows.Add(row);
-                    }
-
-                    results.Add(new
-                    {
-                        tables = new[]
-                        {
-                            new { rows }
-                        }
-                    });
-
-                    Log(SeverityInfo,
-                        $"Query {queryIndex + 1}/{body.Queries.Count} executed: {rows.Count} row(s).",
-                        requestId, "query_execution", operationName: operationName);
-                }
-                catch (XmlaModelQueryException ex)
-                {
-                    allGood = false;
-                    results.Add(new
-                    {
-                        error = new
-                        {
-                            code = "ModelQueryExecutionError",
-                            message = ex.Message
-                        }
-                    });
-                    Log(SeverityWarning,
-                        $"Query {queryIndex + 1}/{body.Queries.Count} returned a model error.",
-                        requestId, "query_execution", operationName: operationName,
-                        exceptionType: ex.GetType().FullName, exceptionMessage: GetShortExceptionMessage(ex));
-                }
-                catch (XmlaException ex)
-                {
-                    allGood = false;
-                    results.Add(new
-                    {
-                        error = new
-                        {
-                            code = "AdomdException",
-                            message = ex.Message
-                        }
-                    });
-                    Log(SeverityWarning,
-                        $"Query {queryIndex + 1}/{body.Queries.Count} failed with an ADOMD error.",
-                        requestId, "query_execution", operationName: operationName,
-                        exceptionType: ex.GetType().FullName, exceptionMessage: GetShortExceptionMessage(ex));
-                }
-            }
-
-            // Closing the connection to Pbi XMLA endpoint
-            connection.Close();
-            Log(SeverityInfo, "XMLA connection closed.", requestId, "connection_close");
+            var (results, allGood) = await QueryWithinLimitAsync(
+                connection, body.Queries, requestId, context.RequestAborted);
 
             // The powerbi executeQueries response return 200 OK only if all queries are sucessful
             // If any query fails, the response is 400 Bad Request
@@ -332,9 +265,148 @@ public class Function : IHttpFunction
             }
             return;
         }
+    }
+
+    /// <summary>
+    /// Runs the whole conversation with Power BI and waits for it until the limit passes or the caller leaves. No setting
+    /// of the client ends every hang, so a call that hangs is left behind and the request answers without it.
+    /// </summary>
+    private async Task<(List<object> Results, bool AllGood)> QueryWithinLimitAsync(
+        IXmlaConnection connection, List<QueryItem> queries, string requestId, CancellationToken callerLeft)
+    {
+        var givenUp = new CancellationTokenSource();
+        var work = RunOnItsOwnThread(() => Query(connection, queries, requestId, givenUp.Token));
+        try
+        {
+            return await work.WaitAsync(_limit, callerLeft);
+        }
+        catch when (!work.IsCompleted)
+        {
+            givenUp.Cancel();
+            // Ends a call that waits for an answer. It can hang or fail as well, so nothing waits for it.
+            _ = RunOnItsOwnThread(() => TryDispose(connection));
+            throw;
+        }
+    }
+
+    // Not a thread of the pool: calls that hang there would delay the timer that has to answer.
+    private static Task<T> RunOnItsOwnThread<T>(Func<T> work)
+        => Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    private static bool TryDispose(IXmlaConnection connection)
+    {
+        try
+        {
+            connection.Dispose();
+            return true;
+        }
+        catch
+        {
+            // The client throws when this ends an unanswered request. The answer never depends on it.
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Opens the connection, runs the queries, closes it and disposes of it. Once given up on, it sends nothing more and
+    /// logs nothing more.
+    /// </summary>
+    private static (List<object> Results, bool AllGood) Query(
+        IXmlaConnection connection, List<QueryItem> queries, string requestId, CancellationToken givenUp)
+    {
+        try
+        {
+            // Opening the connection to Pbi XMLA endpoint
+            connection.Open();
+            givenUp.ThrowIfCancellationRequested();
+
+            Log(SeverityInfo, "XMLA connection opened.", requestId, "connection_open");
+
+            var allGood = true;
+
+            // Now we process the query one by one.
+            // The result object, will be return in the response body
+            // The format return matches the PowerBI executeQueries response
+            // Refer to https://learn.microsoft.com/en-us/rest/api/power-bi/datasets/execute-queries for more information
+            var results = new List<object>();
+            for (var queryIndex = 0; queryIndex < queries.Count; queryIndex++)
+            {
+                var queryItem = queries[queryIndex];
+                var operationName = $"query execution ({queryIndex + 1}/{queries.Count})";
+                using var command = connection.CreateCommand(queryItem.Query);
+                try
+                {
+                    using var reader = command.ExecuteReader();
+                    var rows = new List<Dictionary<string, object>>();
+
+                    while (reader.Read())
+                    {
+                        var row = new Dictionary<string, object>();
+                        for (int i = 0; i < reader.FieldCount; i++)
+                        {
+                            row[reader.GetName(i)] = reader.GetValue(i);
+                        }
+                        rows.Add(row);
+                    }
+
+                    givenUp.ThrowIfCancellationRequested();
+                    results.Add(new
+                    {
+                        tables = new[]
+                        {
+                            new { rows }
+                        }
+                    });
+
+                    Log(SeverityInfo,
+                        $"Query {queryIndex + 1}/{queries.Count} executed: {rows.Count} row(s).",
+                        requestId, "query_execution", operationName: operationName);
+                }
+                catch (XmlaModelQueryException ex)
+                {
+                    givenUp.ThrowIfCancellationRequested();
+                    allGood = false;
+                    results.Add(new
+                    {
+                        error = new
+                        {
+                            code = "ModelQueryExecutionError",
+                            message = ex.Message
+                        }
+                    });
+                    Log(SeverityWarning,
+                        $"Query {queryIndex + 1}/{queries.Count} returned a model error.",
+                        requestId, "query_execution", operationName: operationName,
+                        exceptionType: ex.GetType().FullName, exceptionMessage: GetShortExceptionMessage(ex));
+                }
+                catch (XmlaException ex)
+                {
+                    givenUp.ThrowIfCancellationRequested();
+                    allGood = false;
+                    results.Add(new
+                    {
+                        error = new
+                        {
+                            code = "AdomdException",
+                            message = ex.Message
+                        }
+                    });
+                    Log(SeverityWarning,
+                        $"Query {queryIndex + 1}/{queries.Count} failed with an ADOMD error.",
+                        requestId, "query_execution", operationName: operationName,
+                        exceptionType: ex.GetType().FullName, exceptionMessage: GetShortExceptionMessage(ex));
+                }
+            }
+
+            // Closing the connection to Pbi XMLA endpoint
+            connection.Close();
+            givenUp.ThrowIfCancellationRequested();
+            Log(SeverityInfo, "XMLA connection closed.", requestId, "connection_close");
+            return (results, allGood);
+        }
         finally
         {
-            connection.Close();
+            TryDispose(connection);
         }
     }
 

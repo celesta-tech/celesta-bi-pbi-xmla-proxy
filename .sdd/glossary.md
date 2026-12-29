@@ -30,6 +30,11 @@ The user a query runs as, from `impersonatedUserName` in the body. It reaches XM
 row-level security applies to that user.
 
 
+### Time limit
+
+The longest a request waits for Power BI, for all of its steps together ([README](../README.md#time-limit)). It ends before
+the deployment's own timeout, and before the caller gives up.
+
 ### Phase
 
 The step of a request a log line belongs to, in its `phase` field ([README](../README.md#structured-logging)).
