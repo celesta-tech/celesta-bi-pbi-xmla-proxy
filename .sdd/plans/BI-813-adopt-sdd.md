@@ -373,6 +373,11 @@ the agent:
 The steps are in the `tests` job, so the rollout's required checks stay two. The manual trial of the deny list is dropped,
 and the list stays as it is.
 
+**How a security fix is delivered here.** Approved by Rafael, 2026-12-29: a normal pull request with neutral wording and its
+tests, with the deploying repository's change prepared before the merge, so the release, the version update and the
+deployment follow on the same day. The details stay in Jira until it is live. It keeps the failing test and the
+coverage gate. The rule is in `public-text.md`, and `dotnet.md`, `/plan`, `/implement` and the agents link to it.
+
 ### Rollout
 
 By a repository admin, never an agent, after the merge. Each setting is set or confirmed, then read back with a read-only `GET`. The
