@@ -22,6 +22,7 @@ public enum Trouble
     NoAnswerToOpen,
     NoAnswerToQuery,
     NoAnswerAfterRow,
+    NoAnswerToClose,
     ResetOnQuery,
     ResetAfterRow,
     UnauthorizedOnQuery,
@@ -103,6 +104,7 @@ internal sealed class XmlaStandIn : IDisposable
         {
             case Trouble.NoAnswerToOpen:
             case Trouble.NoAnswerToQuery when isQuery:
+            case Trouble.NoAnswerToClose when body.Contains("<EndSession"):
                 await HoldAsync(request);
                 return;
             case Trouble.NoAnswerAfterRow when isQuery:

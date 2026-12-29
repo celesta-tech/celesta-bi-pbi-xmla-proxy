@@ -284,17 +284,30 @@ public class Function : IHttpFunction
     {
         callerLeft.ThrowIfCancellationRequested();
         var givenUp = new CancellationTokenSource();
-        var work = RunOnItsOwnThread(() => Query(connection, queries, log, givenUp.Token));
+        var answered = new TaskCompletionSource<(List<object> Results, bool AllGood)>();
+        var work = RunOnItsOwnThread(() => Query(connection, queries, log, answered, givenUp.Token));
         try
         {
             return await work.WaitAsync(_limit, callerLeft);
         }
+        catch (TimeoutException ex) when (answered.Task.IsCompleted)
+        {
+            // Only the close hangs: the answer is whole.
+            GiveUp();
+            log.EndStep(SeverityWarning, "The XMLA connection did not close.", ex, log.MessageOf(ex));
+            return await answered.Task;
+        }
         catch when (!work.IsCompleted)
+        {
+            GiveUp();
+            throw;
+        }
+
+        void GiveUp()
         {
             givenUp.Cancel();
             // Ends a call that waits for an answer. It can hang or fail as well, so nothing waits for it.
             _ = RunOnItsOwnThread(() => TryDispose(connection));
-            throw;
         }
     }
 
@@ -317,11 +330,12 @@ public class Function : IHttpFunction
     }
 
     /// <summary>
-    /// Opens the connection, runs the queries, closes it and disposes of it. Once given up on, it sends nothing more and
-    /// logs nothing more.
+    /// Opens the connection, runs the queries, closes it and disposes of it. The answer is in <paramref name="answered"/>
+    /// before the close, which cannot change it. Once given up on, it sends nothing more and logs nothing more.
     /// </summary>
     private static (List<object> Results, bool AllGood) Query(
-        IXmlaConnection connection, List<QueryItem> queries, RequestLog log, CancellationToken givenUp)
+        IXmlaConnection connection, List<QueryItem> queries, RequestLog log,
+        TaskCompletionSource<(List<object> Results, bool AllGood)> answered, CancellationToken givenUp)
     {
         try
         {
@@ -404,6 +418,7 @@ public class Function : IHttpFunction
 
             // Closing the connection to Pbi XMLA endpoint
             log.StartStep("connection_close");
+            answered.SetResult((results, allGood));
             connection.Close();
             givenUp.ThrowIfCancellationRequested();
             log.EndStep(SeverityInfo, "XMLA connection closed.");

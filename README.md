@@ -69,7 +69,7 @@ Every response — success, validation failure, or error — carries an `x-reque
 
 ### Time limit
 
-The function waits for Power BI for at most 50 seconds in a request. That covers opening the connection, every query and reading the answers. What is still unanswered then is given up, and the caller gets a `504`.
+The function waits for Power BI for at most 50 seconds in a request. That covers opening the connection, every query and reading the answers. What is still unanswered then is given up, and the caller gets a `504`. When every query has its answer and only closing the connection hangs, the caller still gets that answer, within the same 50 seconds.
 
 Each query also carries a limit of 55 seconds, which asks Power BI to stop a query the function has given up on.
 
@@ -89,7 +89,7 @@ The function writes single-line JSON log entries to stdout, which Cloud Logging 
 | `durationMs` | The line that ends a step, and the last line of the request | The time of the step, or of the whole request |
 | `exceptionType`, `exceptionMessage` | Failures | The message is cut at 1,000 characters |
 
-Phases (`phase`): `handler_entry`, `body_parse`, `connection_open`, `query_execution`, `connection_close`, `response`, `error`. A step that fails or never ends has a line in its own phase, followed by the `error` line of the request.
+Phases (`phase`): `handler_entry`, `body_parse`, `connection_open`, `query_execution`, `connection_close`, `response`, `error`. A step that fails or never ends has a line in its own phase, followed by the `error` line of the request. After a `connection_close` that fails, the last line is the `response` one.
 
 Severities: `INFO` for normal phases and the `499` case; `WARNING` for validation failures (`400`/`501`) and for the step that failed; `ERROR` for the last line of a `5xx`.
 

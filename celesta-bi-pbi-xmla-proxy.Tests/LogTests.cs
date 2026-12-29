@@ -64,6 +64,37 @@ public class LogTests
         Text(refused, "exceptionMessage").Should().Be("bad query");
     }
 
+    [Theory]
+    [InlineData(false)]
+    public async Task Close_that_fails_or_hangs_is_logged_with_the_step(bool fails)
+    {
+        using var hang = new ManualResetEventSlim();
+        using var disposals = new SemaphoreSlim(0);
+        var fake = new FakeXmlaConnection(
+            onClose: () =>
+            {
+                if (fails)
+                {
+                    throw new IOException("reset");
+                }
+
+                hang.Wait();
+            },
+            onDispose: () => disposals.Release());
+        var sut = new Function(fake.AsFactory(), TimeSpan.FromMilliseconds(300));
+        var context = CreateContext(user: "user@example.com");
+
+        var lines = Parse(await ConsoleCapture.RunAsync(() => sut.HandleAsync(context)));
+
+        context.Response.StatusCode.Should().Be(StatusCodes.Status200OK);
+        lines.TakeLast(2).Select(Shape).Should().Equal(
+            $"WARNING connection_close {Valid},durationMs,exceptionType,exceptionMessage",
+            $"INFO response {Valid},durationMs");
+        Text(lines[^2], "exceptionType").Should().Be(fails ? "System.IO.IOException" : "System.TimeoutException");
+        (await disposals.WaitAsync(TimeSpan.FromSeconds(5))).Should().BeTrue("the connection is disposed all the same");
+        hang.Set();
+    }
+
     [Fact]
     public async Task Hang_is_logged_with_the_step_and_nothing_follows_it()
     {

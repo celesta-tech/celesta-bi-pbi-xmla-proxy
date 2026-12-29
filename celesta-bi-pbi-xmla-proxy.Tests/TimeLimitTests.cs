@@ -129,6 +129,23 @@ public class TimeLimitTests
         await server.Dropped.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
+    [Theory]
+    [InlineData(false, StatusCodes.Status200OK, "\"A\":\"1\"")]
+    [InlineData(true, StatusCodes.Status400BadRequest, "ModelQueryExecutionError")]
+    public async Task Close_that_hangs_keeps_the_answer_within_the_limit(bool refused, int status, string answer)
+    {
+        using var server = new XmlaStandIn(
+            refused ? XmlaStandIn.Fault : XmlaStandIn.Rows("<row><A>1</A></row>"), Trouble.NoAnswerToClose);
+        var context = HttpContextFactory.CreateValidPostContext();
+        context.Request.Headers["x-pbi-xmla-endpoint"] = server.Endpoint;
+
+        var elapsed = await TimeAsync(new Function(new AdomdXmlaConnectionFactory(), ShortLimit), context);
+
+        context.Response.StatusCode.Should().Be(status);
+        (await HttpContextFactory.ReadResponseBodyAsync(context)).Should().Contain(answer);
+        elapsed.Should().BeGreaterThan(ShortLimit * 0.9).And.BeLessThan(ShortLimit + Slack);
+    }
+
     [Fact]
     public async Task Power_bi_is_told_to_stop_a_query_5_seconds_after_the_limit()
     {
