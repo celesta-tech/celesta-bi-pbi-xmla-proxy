@@ -46,7 +46,9 @@ Leaves alone:
 - Why Power BI does not answer. The logs this adds are what that needs.
 - The caller's retries and time limits: the linked ticket.
 - What the response body says, an address in Power BI's message included. Only the log changes.
-- The `500` that an answer of an unknown shape gives, pinned by `Unrecognised_answer_returns_500`.
+- The `500` that an answer of an unknown shape can give when another query follows it, when it is empty and has no
+  content type, or when it ends right after `</root>`. To the last query of a request, the others are a `400`
+  ([Q9](#open-questions)).
 - Making sure a query given up on stops on Power BI's side. The proxy asks for it and drops the connection. Whether
   Power BI obeys during a hang cannot be tested offline.
 
@@ -222,7 +224,8 @@ request again, `400` and `500` that it should not.
 | The connection fails while opening | `502` after the retries | `502` at once |
 | The connection fails during a query | `400`, `AdomdException` in `results`, after the retries | `502` at once, with the body of a `5xx` |
 | The model rejects the query | `400`, `ModelQueryExecutionError` in `results` | The same |
-| The answer has an unknown shape | `400` or `500` | The same, or `502` where the client reports it as a failed connection |
+| The answer to the last query has an unknown shape | `400`, or `500` when the close then fails | `400` with its error in `results`, or `502` where the client reports it as a failed connection |
+| An answer of an unknown shape has another query after it, is empty with no content type, or ends right after `</root>` | `400` or `500` | The same |
 
 **How a broken connection is told from a refused query.** By the type of the client's exception, as [the
 rule](../rules/dotnet.md#code) asks, while the query runs and while its answer is read:
@@ -292,9 +295,11 @@ Each one updates the documents it makes stale. They merge together, in one pull 
 - **Title:** `fix(proxy)!: stop a hanging query and log what failed (BI-804)`. The `!` is for the status of a broken
   connection, the retry variables and the log fields.
 - **The release notes say**, for whoever calls or deploys the proxy: a connection that breaks during a query is now a
-  `502` and no longer a `400` with `AdomdException` in `results`. A hang is a `504` after 50 seconds. The proxy does
-  not retry, and does not read `PBI_XMLA_RETRY_MAX_ATTEMPTS` and `PBI_XMLA_RETRY_BACKOFF_SECONDS`. The log has no phase
-  `retry`.
+  `502` and no longer a `400` with `AdomdException` in `results`. An answer of an unknown shape is now a `400`
+  with its error in `results` when it answers the last query of a request, where some gave a `500`. It can still be a
+  `500` when another query follows it, when it is empty and has no content type, or when it ends right after `</root>`. A
+  hang is a `504` after 50 seconds. The proxy does not retry, and does not read `PBI_XMLA_RETRY_MAX_ATTEMPTS` and
+  `PBI_XMLA_RETRY_BACKOFF_SECONDS`. The log has no phase `retry`.
 - **A tag has to follow.** The minor moves: `v0.2.0` when nothing else was released since `v0.1.0`.
 - **The deploying repository changes the version only.** Read there: nothing depends on what this removes.
 - **Order: the caller's change first, then this one.**
@@ -353,6 +358,9 @@ None. What stays unknown about Power BI itself needs these logs first, and nothi
   blocked calls at worst, and the next request is still answered. By experiment, [above](#what-is-left-behind). At
   Power BI it depends on whether the time limit sent with the query is obeyed, which only the logs of a real hang can
   show.
+- [x] Q9: When closing the connection fails after an answer of an unknown shape to the last query, should the caller get
+  that query's error as a `400`, as for other answers that cannot be read, or keep the `500`? -> The `400`. Rafael
+  Duarte, 2026-12-29, asked during the review of the pull request.
 
 ## Confirmations
 
