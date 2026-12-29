@@ -39,13 +39,14 @@ def count_missed_branches(report):
 
 def masters_minimum():
     def git(*arguments):
-        return subprocess.run(["git", *arguments], check=True, capture_output=True, text=True).stdout
+        command = ["git", *arguments]
+        return subprocess.run(command, check=True, capture_output=True, text=True).stdout  # noqa: S603 - git, no shell
 
     return int(git("show", f"origin/master:{MINIMUM}")) if git("ls-tree", "origin/master", MINIMUM) else None
 
 
 def main(source, target):
-    report = ElementTree.fromstring(Path(source).read_bytes())
+    report = ElementTree.fromstring(Path(source).read_bytes())  # noqa: S314 - coverlet's own report
     percent, minimum = total(report), int(Path(MINIMUM).read_text())
     count_missed_branches(report)
     Path(target).write_bytes(ElementTree.tostring(report))

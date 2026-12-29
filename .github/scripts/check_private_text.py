@@ -66,8 +66,9 @@ def published(log):
 
 def main(arguments):
     if arguments[:1] == ["--range"]:
-        log = subprocess.run(
-            ["git", "log", "-p", "--cc", "--no-color", "--no-ext-diff", "--text", f"--format={FORMAT}", *arguments[1:]],
+        command = ["git", "log", "-p", "--cc", "--no-color", "--no-ext-diff", "--text", f"--format={FORMAT}"]
+        log = subprocess.run(  # noqa: S603 - git, no shell
+            [*command, *arguments[1:]],
             check=True,
             capture_output=True,
         ).stdout.decode("utf-8", "replace")
