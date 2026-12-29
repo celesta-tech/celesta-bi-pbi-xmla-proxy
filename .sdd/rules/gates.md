@@ -1,6 +1,22 @@
 # Gates
 
-What stops a mistake here, and how strong each thing is. This is the only list: a gate that changes is changed here too.
+The conventions a change follows, what stops a mistake, and how strong each thing is. This is the only list: a gate that
+changes is changed here too.
+
+---
+
+## The conventions
+
+CI checks what a machine can judge, and blocks. The agent checks the rest: `/implement` before it pushes, then the
+`reviewer-agent` in each round, whose summary says how each of the five stands.
+
+| Convention | The rule | What checks it | Locally |
+|---|---|---|---|
+| Commit messages | [The grammar](commit-convention.md#the-grammar) and the `Refs:` footer | The agent. A pull request is squashed, so only its title reaches `master` as a subject | `git log --format=%B origin/master..HEAD`, read against the rule |
+| Pull request title | [The same grammar](commit-convention.md#the-grammar), with the ticket's key | CI, `text`. Nobody may override it: edit the title and it runs again | `python .github/scripts/check_pr_title.py "<title>"` |
+| Merge method | [Squash and merge](commit-convention.md#the-merge-method), with the title as the subject | A GitHub setting, which only a repository administrator changes, and the person who merges | `gh api repos/{owner}/{repo} --jq '{allow_squash_merge, allow_merge_commit, allow_rebase_merge}'` |
+| Code style | [Code style](dotnet.md#code-style) | CI, `tests`: the .NET formatter and analyzers, ruff for the scripts, actionlint for the workflows | [The commands](dotnet.md#code-style) |
+| Test conventions | [Tests](dotnet.md#tests) | CI, `tests`, for a test that is skipped or would never run. The agent for what a test is worth | [The commands](dotnet.md#code-style), then the test read against the rule |
 
 ---
 
@@ -18,11 +34,12 @@ the change under its own heading, and the reviewer calls it out. That warns and 
 
 ## What blocks
 
+Beside the conventions above:
+
 | What could go wrong | What stops it | Where | When it fails | Who may override |
 |---|---|---|---|---|
 | A change breaks the proxy | The suite | `tests` | Fix the code. Never the assertion, unless the plan changes that behaviour | Nobody |
 | A changed line or branch is untested, or the total goes under the recorded minimum | [The coverage gate](dotnet.md#the-coverage-gate) | `tests` | Add the test, or remove the code that cannot run | Nobody |
-| A merged commit does not name its ticket | The title check | `text` | Edit the title: the check runs again | Nobody |
 | Private text with a recognisable shape is published | [The private-text check](public-text.md#the-check) | The push hook, then `text` | Before the push, rewrite the commit. In `text`, the text is already public: treat it as leaked | Nobody: the text changes |
 | A known kind of credential is pushed | GitHub's push protection | Setting | Remove it and rewrite the commit. If it was ever pushed, rotate it | A person, on GitHub |
 | Code merges unreviewed, or changes after its review | One approving review, never the author's, dismissed by a later push | Setting | Ask for the review again | Nobody |

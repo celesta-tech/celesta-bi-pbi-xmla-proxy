@@ -6,8 +6,8 @@
 
 ## Decision
 
-**The tests, the coverage, the title and the private-text check block. A change to a gate only warns: the reviewer calls
-it out and the pull request's description lists it. What needs judgement rests on a person.** Local blocks keep an agent
+**The tests, the coverage, the code style, the title and the private-text check block. A change to a gate only warns: the
+reviewer calls it out and the pull request's description lists it. What needs judgement rests on a person.** Local blocks keep an agent
 from the actions a person takes, and never stand in for a GitHub setting.
 
 ## Context

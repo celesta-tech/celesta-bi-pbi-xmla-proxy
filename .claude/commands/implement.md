@@ -114,14 +114,16 @@ the Agreement. Then select the checks from the diff, not from memory:
 
 | The diff touches | Run |
 |---|---|
-| Any `.cs`, `.csproj` or the `.sln` | [The coverage gate](../../.sdd/rules/dotnet.md#the-coverage-gate), whose first step is the whole suite |
+| Any `.cs`, `.csproj`, the `.sln` or `.editorconfig` | [The code style](../../.sdd/rules/dotnet.md#code-style), then [the coverage gate](../../.sdd/rules/dotnet.md#the-coverage-gate), whose first step is the whole suite |
 | `release.yml`, `.gcloudignore`, or a new file or folder at the root | [The zip's file list](../../.sdd/rules/project-structure.md#what-the-release-zip-holds), with `release.yml`'s own command, read against `master`'s |
-| `.github/` | `python -m unittest discover -s .github/scripts`, and the workflow seen running on the pull request |
+| `.github/` | ruff, actionlint and `check_tests.py`, as [the code style](../../.sdd/rules/dotnet.md#code-style) gives them, `python -m unittest discover -s .github/scripts`, and the workflow seen running on the pull request |
 | Markdown | Every relative link and anchor in the changed files resolves |
+| A test | It is read against [the test conventions](../../.sdd/rules/dotnet.md#tests): what its name says, and that it fails when that is wrong |
 | Anything | The public-text check below |
 
-**Before every push**, read the diff and the commit messages against [public text](../../.sdd/rules/public-text.md),
-and run:
+**Before every push**, read the commit messages against [the commit
+convention](../../.sdd/rules/commit-convention.md), since nothing else checks them, read the diff and the messages against
+[public text](../../.sdd/rules/public-text.md), and run:
 
 ```bash
 # What a push would publish, against the shapes that are never published
@@ -172,7 +174,7 @@ implementation report, and it is public:
 <each one, or "none">
 
 ## Release and deployment
-<whether a tag has to follow, which version it moves, what the deploying repository has to change, or "none">
+<merged with Squash and merge, whether a tag has to follow, which version it moves, what the deploying repository has to change, or "none">
 
 Refs: <TICKET>
 ```
@@ -208,6 +210,8 @@ the ticket's key and the plan's path, and tell it to:
   `.sdd/glossary.md`, `.sdd/decisions/README.md` and `README.md`.
 - Review the change against them for defects, missing verification, security and reliability risks, private text, live
   runs the plan did not name, scope nobody asked for, and deviations or gate changes the description does not list.
+- Check each of [the five conventions](../../.sdd/rules/gates.md#the-conventions): the commit messages, the title, the merge
+  method the description names, the code style and the tests.
 - Raise everything in one pass, and check each finding against the rest of the change before posting it.
 - Read the earlier rounds' threads. Resolve each one whose fix it accepts, and reply on any whose fix it does not. A
   thread whose `Developer:` reply records the developer's decision is settled.
@@ -221,7 +225,8 @@ the ticket's key and the plan's path, and tell it to:
 - Post the other new findings in one review, from a JSON payload written outside the repository:
   `{"event": "COMMENT", "body": "<summary>", "comments": [{"path", "line", "side": "RIGHT", "body"}]}`. GitHub rejects the
   whole review over one comment that is not on a line of the diff, so check every anchor first. The summary opens
-  `Reviewer #<round>`, counts the findings by grade, and lists the changes to a gate.
+  `Reviewer #<round>`, counts the findings by grade, says how each of [the five
+  conventions](../../.sdd/rules/gates.md#the-conventions) stands, and lists the changes to a gate.
 
   ```bash
   # The payload is public once posted, so check it first

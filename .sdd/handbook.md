@@ -511,7 +511,7 @@ Applied proportionately: "required" means required for this change's agreed risk
 
 **Verified**
 - Implementation and technical verification are complete
-- Relevant tests are updated and passing, and the coverage gate is green
+- Relevant tests are updated and passing, and the style checks and the coverage gate are green
 - Any agreed manual verification is complete, or explicitly not applicable
 
 **Documented**

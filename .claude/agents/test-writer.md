@@ -23,8 +23,9 @@ test is practical, report the path with `path:line` rather than covering it with
 - Change only tests and `TestInfrastructure/`. Where the code does not do what the brief says, report it with `path:line`.
   In code this change wrote, leave that case out: it is a defect to fix. In code it did not touch, pin what the code does
   and say so in a comment. When the defect has a security consequence, write no test and no comment, and report it.
-- **Prove it.** Run your class, then `dotnet test -c Release`, then the coverage gate's steps when the brief asks for
-  coverage.
+- **Name each test for its behaviour**, in words joined by underscores, and never skip one.
+- **Prove it.** Run your class, then `dotnet test -c Release`, then [the style checks](../../.sdd/rules/dotnet.md#code-style),
+  then the coverage gate's steps when the brief asks for coverage.
 - Never commit, push or open anything, and run no git command that changes the working tree: it holds the uncommitted
   change you are testing.
 - Report the files changed, what each run reported, and any defect or untestable path, each with `path:line`.

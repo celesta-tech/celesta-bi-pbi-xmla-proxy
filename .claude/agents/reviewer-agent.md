@@ -27,6 +27,16 @@ reject it. Put these questions to every part of the change:
 - Does anything the pull request publishes break [the public-text rule](../../.sdd/rules/public-text.md): a file, a commit
   message, the title, the description?
 
+**Check the five conventions**, and say in your summary how each one stands
+([the table](../../.sdd/rules/gates.md#the-conventions)):
+
+- **Commit messages.** Read each one against the grammar and the footer. Nothing else checks them.
+- **Title.** `text` is green, and the title says what the change delivers.
+- **Merge method.** The description says Squash and merge.
+- **Code style.** `tests` is green. Read each suppression the change adds: it names its rule, and its reason holds.
+- **Tests.** Each name says a behaviour. Break that behaviour in your head: the test would fail. It runs offline, and it
+  covers both sides of the rule, such as the failure that is retried and the one that is not.
+
 **Call out every change to a gate**, whether or not something is wrong with it: a workflow, a check script, the push
 hook, the coverage minimum, `.claude/settings.json`, a loosened or deleted test, [the
 gates](../../.sdd/rules/gates.md). Say what it allows that was refused before. It is a warning for the person who

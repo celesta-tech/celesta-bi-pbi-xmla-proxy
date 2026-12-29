@@ -41,6 +41,14 @@ docs(sdd): adopt a spec-driven delivery process (BI-813)
 
 ---
 
+## The merge method
+
+**Squash and merge**, never a merge commit or a rebase, with the pull request title as the commit's subject and the branch's
+messages as its body. A repository administrator sets GitHub to allow nothing else. The person who merges looks at
+the button all the same.
+
+---
+
 ## Types
 
 | Type | For |

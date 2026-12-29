@@ -13,11 +13,11 @@ context beyond the rule itself.
 | Rule | Covers | Reach for it when |
 |---|---|---|
 | [Public text](public-text.md) | What is never written in this repository, and how it is checked | Writing anything here: a file, a commit message, a pull request, a comment |
-| [Gates](gates.md) | What stops a mistake, and whether it blocks, warns or rests on a person | Something refuses an action, or a change touches a check |
+| [Gates](gates.md) | The conventions and what checks each, what stops a mistake, and whether it blocks, warns or rests on a person | Something refuses an action, or a change touches a check |
 | [Documentation](documentation.md) | What each audience is owed, and the conventions every document and comment follows | Writing or changing any documentation, or working out what a change made stale |
 | [Project structure](project-structure.md) | The layout, and what the release zip holds | Creating a file or a folder, moving code, or deciding where something belongs |
-| [Commit convention](commit-convention.md) | The commit grammar, the pull request title, the ticket footer, the version impact, and the ticket's branch and worktree | Writing a commit message or a pull request title, or starting a ticket's work |
-| [.NET](dotnet.md) | Building, testing, the coverage gate, security and cutting a release | Writing code, a test, or anything CI runs |
+| [Commit convention](commit-convention.md) | The commit grammar, the pull request title, the merge method, the ticket footer, the version impact, and the ticket's branch and worktree | Writing a commit message or a pull request title, or starting a ticket's work |
+| [.NET](dotnet.md) | Code style, building, testing, the coverage gate, security and cutting a release | Writing code, a test, or anything CI runs |
 
 ---
 

@@ -27,7 +27,7 @@ confirmation is yours to write.
 ## What you may run
 
 `dotnet test -c Release` is offline and always allowed. Before pushing a change to the code, run
-[the coverage gate](.sdd/rules/dotnet.md#the-coverage-gate).
+[the style checks](.sdd/rules/dotnet.md#code-style) and [the coverage gate](.sdd/rules/dotnet.md#the-coverage-gate).
 
 [The gates](.sdd/rules/gates.md) keep some actions from you: merging, approving, pushing to `master`, a forced push, a
 tag, a release, a workflow dispatch, a repository setting, `gcloud`. Never look for another way to take one. Ask the

@@ -1,6 +1,6 @@
 # .NET
 
-How the function is built, tested, secured and released.
+How the function and the scripts around it are styled, built, tested, secured and released.
 
 ---
 
@@ -31,6 +31,41 @@ Most of the time goes into real retry waits. The tests run one at a time, becaus
   the slowest request can take, and what the caller and the deployment allow.
 - **Status codes come from the exception's type**, never from its message. Only the retry decision reads messages.
 
+## Code style
+
+The `tests` job checks it on every push, with the versions below, and any finding fails it. The C# rules are in
+[`.editorconfig`](../../.editorconfig), the scripts' in [`ruff.toml`](../../.github/scripts/ruff.toml).
+
+```bash
+# The format of the C# code. Without --verify-no-changes it fixes it
+dotnet format celesta-bi-pbi-xmla-proxy.sln --verify-no-changes
+```
+
+```bash
+# The SDK's analyzers and xunit's, with every finding an error
+dotnet build -c Release --no-incremental -warnaserror -p:AnalysisMode=Recommended
+```
+
+```bash
+# The scripts: lint, then format. pipx run does the same as uvx
+uvx ruff@0.14.5 check .github/scripts && uvx ruff@0.14.5 format --check .github/scripts
+```
+
+```bash
+# The workflows. In Git Bash on Windows, put MSYS_NO_PATHCONV=1 before it
+docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.8 -color=false
+```
+
+```bash
+# No test is skipped or left where the runner does not look
+python .github/scripts/check_tests.py
+```
+
+- **Fix the finding.** When the fix would change what the code does, suppress that one line, naming the rule and the
+  reason: `#pragma warning disable <rule> // <reason>`, restored on the next line, or `# noqa: <rule> - <reason>`.
+- **A rule is switched off for a file or a folder only in the two configuration files**, with its reason above it.
+- CI uses the .NET SDK `8.0.425`. A newer one runs the same set of rules, but its formatter can differ.
+
 ## Security
 
 - No secret and no raw header in a log line or a response. A change that logs or returns something new has a test that
@@ -51,6 +86,10 @@ Most of the time goes into real retry waits. The tests run one at a time, becaus
 - **A bug fix starts with a test that fails** without the fix.
 - **A test that pins a known defect says so** in a comment, so the ticket that fixes it knows to change the test.
 - Assert what a caller or an operator sees: the status, the body, the header, the log line, the number of attempts.
+- **The name says the behaviour**, in words joined by underscores: `Transient_failure_exhausts_retries_and_returns_504`.
+- **It fails when the behaviour it names is wrong.** A test that only runs the code proves nothing.
+- **Never skipped**, and never on another framework: xunit here, `unittest` for the scripts, in a `test_*.py` beside
+  each one.
 - Input written elsewhere gets its own tests ([why, and which](../reference/testing-at-the-boundaries.md)).
 
 ---
