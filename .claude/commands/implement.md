@@ -31,7 +31,8 @@ Resolve the ticket key from `$ARGUMENTS`, or from the current branch.
 
 **Work in the plan's worktree**, `.claude/worktrees/<TICKET>` under the main folder ([the
 rule](../../.sdd/rules/commit-convention.md#the-ticket-branch-and-its-worktree)). Find it with `git worktree list`,
-and enter it with `EnterWorktree`, passing its absolute `path`. When there is none, **stop**: "No worktree for
+and enter it with `EnterWorktree`, passing its absolute `path`, or work there by absolute path in a session rooted in
+another repository. When there is none, **stop**: "No worktree for
 `<TICKET>`. Run `/plan <TICKET>` first."
 
 When its branch's pull request has merged and this one delivers more of the ticket, say so and, on the developer's
@@ -153,7 +154,7 @@ reach](../../.sdd/decisions/README.md#where-the-reasoning-goes-instead) says.
 
 Do not defer this. A released plan carries no authority, so anything learned here and not written down is lost.
 
-**Commit the plan** in `.sdd/plans/`, when it is not committed yet. Step 9 moves it.
+**Commit what the build changed in the plan**, which `/plan` committed in `.sdd/plans/`. Step 9 moves it.
 
 ## 7. Open the pull request
 

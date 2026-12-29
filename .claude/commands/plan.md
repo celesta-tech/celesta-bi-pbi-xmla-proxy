@@ -116,7 +116,8 @@ git fetch origin master && git worktree add -b <KEY> .claude/worktrees/<KEY> ori
 ```
 
 Enter it with `EnterWorktree`, passing its `path`. Never create it with `EnterWorktree` by `name`: that names the
-branch `worktree-<name>`, which breaks the convention.
+branch `worktree-<name>`, which breaks the convention. In a session rooted in another repository it does not work: create
+the worktree with the command above, and work there by absolute path.
 
 When the session is in another ticket's worktree, say so and ask before moving, and stop without a yes: this ticket's
 plan is never written on another ticket's branch. Run the commands above against the main folder, the parent of
@@ -154,8 +155,10 @@ parallel on a cheaper model. Weighing what they return stays yours.
 ### A change to what a caller sees or waits for
 
 Establish what the caller gets today and what it will get: the status, the body, the headers, the log fields. Where the
-change touches a retry, a delay or a timeout, work out how long the slowest request can take before and after, and what
-the caller and the deployment allow. Say whether the change needs a `!`
+change touches a retry, a delay or a timeout, work out how long the slowest request can take before and after, what the
+caller and the deployment allow, and which statuses make the caller send the request again. A deployed value is not written
+here ([public text](../../.sdd/rules/public-text.md)): use the platform's public default, or name the limit without its
+value, and leave the value in Jira. Say whether the change needs a `!`
 ([the version impact](../../.sdd/rules/commit-convention.md#what-the-type-does-to-the-version)).
 
 ### A change to how a credential is handled
@@ -343,6 +346,10 @@ Before the plan is shown to anyone outside the session, or pushed, read it again
 python .github/scripts/check_private_text.py < .sdd/plans/<TICKET>-<title>.md
 ```
 
+**Then commit it** on the ticket's branch, open questions included, as `docs(sdd): add the <topic> plan (<TICKET>)`. Answers
+and confirmations are later commits. A push publishes all of them, so on a security fix it waits as [the
+rule](../../.sdd/rules/public-text.md#a-security-fix) says.
+
 ## 7. Resolve, never defer
 
 Record every question in **Open questions** as it appears, and close each one there. A question is ticked only when
@@ -352,6 +359,9 @@ exactly one of these is true and written next to it:
 - it is named as explicit discovery work, with the condition that closes it, what it runs and who the answer goes
   back to. Naming it authorises the experiment and nothing beyond it: what the discovery finds returns for a
   decision before any increment depending on it is built
+
+A throwaway experiment may settle a question now, before any confirmation: in a scratch copy, with no live run and no
+production code kept. The plan records what it showed.
 
 An unticked box blocks approval. If a question cannot be closed either way, the plan is not ready: say so, and say
 what would make it ready.
@@ -364,7 +374,8 @@ that would otherwise be lost once the plan stops being a source of truth.
 [The authorisation matrix](../../.sdd/handbook.md#authorisation) says which lines apply to this path and this issue
 type. Ask for those, and not for the others.
 
-Present the Agreement, then ask for the lines that apply, each with a name and a date:
+While a question is open, leave the lines blank and put the open questions to the person instead. Once every box is
+ticked, present the Agreement, then ask for the lines that apply, each with a name and a date:
 
 ```
 Product-alignment: <name>, <date>
