@@ -65,6 +65,7 @@ public class LogTests
     }
 
     [Theory]
+    [InlineData(true)]
     [InlineData(false)]
     public async Task Close_that_fails_or_hangs_is_logged_with_the_step(bool fails)
     {

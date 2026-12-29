@@ -69,7 +69,7 @@ Every response — success, validation failure, or error — carries an `x-reque
 
 ### Time limit
 
-The function waits for Power BI for at most 50 seconds in a request. That covers opening the connection, every query and reading the answers. What is still unanswered then is given up, and the caller gets a `504`. When every query has its answer and only closing the connection hangs, the caller still gets that answer, within the same 50 seconds.
+The function waits for Power BI for at most 50 seconds in a request. That covers opening the connection, every query and reading the answers. What is still unanswered then is given up, and the caller gets a `504`. When every query has its answer and only closing the connection hangs or fails, the caller still gets that answer, within the same 50 seconds.
 
 Each query also carries a limit of 55 seconds, which asks Power BI to stop a query the function has given up on.
 

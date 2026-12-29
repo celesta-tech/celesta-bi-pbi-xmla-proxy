@@ -419,9 +419,18 @@ public class Function : IHttpFunction
             // Closing the connection to Pbi XMLA endpoint
             log.StartStep("connection_close");
             answered.SetResult((results, allGood));
-            connection.Close();
-            givenUp.ThrowIfCancellationRequested();
-            log.EndStep(SeverityInfo, "XMLA connection closed.");
+            try
+            {
+                connection.Close();
+                givenUp.ThrowIfCancellationRequested();
+                log.EndStep(SeverityInfo, "XMLA connection closed.");
+            }
+            catch (Exception ex)
+            {
+                givenUp.ThrowIfCancellationRequested();
+                log.EndStep(SeverityWarning, "The XMLA connection did not close.", ex, log.MessageOf(ex));
+            }
+
             return (results, allGood);
         }
         finally

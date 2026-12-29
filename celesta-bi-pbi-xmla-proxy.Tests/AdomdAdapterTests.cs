@@ -116,15 +116,16 @@ public class AdomdAdapterTests
     }
 
     [Fact]
-    public async Task Unrecognised_answer_returns_500()
+    public async Task Unrecognised_answer_returns_400_with_its_error()
     {
-        // Known defect, pinned as it is: closing the connection fails after such an answer, so the caller
-        // gets a 500 in place of the per-query error. The fix changes this test.
+        // Closing the connection fails after such an answer. The query's own error is what the caller gets.
         using var server = new XmlaStandIn("<unknown/>");
 
-        var (status, _) = await CallFunctionAsync(server);
+        var (status, body) = await CallFunctionAsync(server);
 
-        status.Should().Be(StatusCodes.Status500InternalServerError);
+        status.Should().Be(StatusCodes.Status400BadRequest);
+        JsonDocument.Parse(body).RootElement.GetProperty("results")[0].GetProperty("error").GetProperty("code").GetString()
+            .Should().Be("AdomdException");
     }
 
     private static List<(string, object)> ReadAll(XmlaStandIn server)
