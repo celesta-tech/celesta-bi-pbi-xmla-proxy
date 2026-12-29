@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -101,7 +102,7 @@ internal sealed class XmlaStandIn : IDisposable
         var fields = new StringBuilder();
         foreach (var column in columns)
         {
-            fields.Append($"""<xsd:element sql:field="{column}" name="{column}" type="xsd:string" minOccurs="0"/>""");
+            fields.Append(CultureInfo.InvariantCulture, $"""<xsd:element sql:field="{column}" name="{column}" type="xsd:string" minOccurs="0"/>""");
         }
 
         return $"""<root xmlns="{Xmla}:rowset" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><xsd:schema targetNamespace="{Xmla}:rowset" xmlns:sql="urn:schemas-microsoft-com:xml-sql" elementFormDefault="qualified" xmlns:xsd="http://www.w3.org/2001/XMLSchema"><xsd:element name="root"><xsd:complexType><xsd:sequence minOccurs="0" maxOccurs="unbounded"><xsd:element name="row" type="row"/></xsd:sequence></xsd:complexType></xsd:element><xsd:complexType name="row"><xsd:sequence>{fields}</xsd:sequence></xsd:complexType></xsd:schema>{content}</root>""";
