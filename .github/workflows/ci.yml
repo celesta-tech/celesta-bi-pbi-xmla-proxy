@@ -41,7 +41,8 @@ jobs:
         run: dotnet format celesta-bi-pbi-xmla-proxy.sln --verify-no-changes
 
       - name: Check the code with the analyzers
-        run: dotnet build -c Release --no-incremental -warnaserror -p:AnalysisMode=Recommended
+        # The audit is off here only: an advisory on a package is a warning of the Test step, not a finding in the code.
+        run: dotnet build -c Release --no-incremental -warnaserror -p:AnalysisMode=Recommended -p:NuGetAudit=false
 
       - name: Test
         run: dotnet test -c Release --collect "XPlat Code Coverage" --results-directory TestResults
