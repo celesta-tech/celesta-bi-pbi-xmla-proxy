@@ -120,8 +120,9 @@ Leaves alone:
   uses. The push hook is run against a throwaway local remote. It refuses a shape in a commit message, and one in a line
   that a later commit removes. In an agent's session it also refuses `master`, a tag, a deletion and a forced push. An
   ordinary push and a person's tag go through.
-- **The deny list works.** One command per rule is tried in a throwaway repository with an invalid token, and so are the
-  ordinary commands `/implement` needs, which must still run.
+- **Each convention check refuses what it should.** In a scratch copy, a badly formatted C# line, an analyzer finding, a
+  skipped C# test, a ruff finding, a skipped script test, a script with no test and a broken workflow each fail their
+  check, which passes once the line is put back.
 - **Each required check blocks.** After the rollout, a throwaway draft pull request with a wrong title, a made-up GUID in
   its description and an uncovered line shows `text` and `tests` red and its merge blocked, then both green once each is
   corrected. It is closed unmerged.
@@ -346,7 +347,7 @@ One pull request, `BI-813` into `master`, one commit per increment.
 
 ### Deviations
 
-Found while building. None changes behaviour or scope. The last one changes a gate.
+Found while building. None changes behaviour or scope. The one on the deny list changes a gate.
 
 - **The `text` job has its own workflow, `text.yml`.** It also runs when the title or the description is edited. In one
   file, `tests` would be skipped on an edit, and GitHub reports a skipped job as a success, over a failed run.
@@ -354,7 +355,23 @@ Found while building. None changes behaviour or scope. The last one changes a ga
 - **The process text is about 3,400 lines**, not 3,000. The handbook and three of the commands came out longer.
 - **The README's link to the process** is in the last increment, with its other edit.
 - **The deny list was reworded after its trial.** It now names one GraphQL mutation, not all, because the reviewer resolves
-  threads with another, and it leads some `gh` patterns with a wildcard. The final list is tried before the rollout.
+  threads with another, and it leads some `gh` patterns with a wildcard.
+
+**Added to the scope on 2026-12-29, asked for by the lead.** The gates open with the conventions, each checked by CI or by
+the agent:
+
+| What | Change |
+|---|---|
+| `gates.md` | Opens with a table of the five: commit messages, titles, merge method, code style and test conventions |
+| `.editorconfig`, `ci.yml` | `dotnet format`, and the SDK's recommended analyzers with xunit's as errors, on a pinned SDK. Passed on the command line, so no project file changes and the deployed build is the same |
+| `.github/scripts/ruff.toml`, `ci.yml` | ruff's lint and format rules for the scripts, pinned |
+| `ci.yml` | actionlint on the workflows, pinned |
+| `check_tests.py` and its test | A test project outside the solution, a script or a test where the runner does not look, another framework, a skip that ruff does not see |
+| `/implement`, `reviewer-agent`, `test-writer` | Run the checks before a push, and read what no machine judges |
+| `release.yml`, `.gcloudignore` | `.editorconfig` stays out of the zip |
+
+The steps are in the `tests` job, so the rollout's required checks stay two. The manual trial of the deny list is dropped,
+and the list stays as it is.
 
 ### Rollout
 
