@@ -357,6 +357,7 @@ Found while building. None changes behaviour or scope. The one on the deny list 
 - **The README's link to the process** is in the last increment, with its other edit.
 - **The deny list was reworded after its trial.** It now names one GraphQL mutation, not all, because the reviewer resolves
   threads with another, and it leads some `gh` patterns with a wildcard.
+- **The plan of the `/plan` trial is committed**, on its own ticket's branch. The Proof first said it would not be.
 
 **Added to the scope on 2026-12-29, asked for by Rafael.** The gates open with the conventions, each checked by CI or by
 the agent:
