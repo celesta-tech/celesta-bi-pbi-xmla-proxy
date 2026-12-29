@@ -62,7 +62,7 @@ Leaves alone:
 - **A failure that would pass on a second try is now the caller's to retry.** So the caller's change goes
   first.
 - **A throttled query may come back as a rejected one.** If Power BI reports throttling as an error of the model, the
-  answer is a `400`, which nobody retries. Today the proxy retries it when the message says so. Whether Power BI does
+  answer is a `400`, which says not to retry. Today the proxy retries it when the message says so. Whether Power BI does
   that is not known. The new logs show it.
 - **Repeated tries can leave work behind.** Each one given up on during a query is freed at once in the proxy. One
   given up on during workspace lookup or sign-in keeps a thread and a connection until the client gives up by itself.
@@ -296,7 +296,7 @@ Each one updates the documents it makes stale. They merge together, in one pull 
   not retry, and does not read `PBI_XMLA_RETRY_MAX_ATTEMPTS` and `PBI_XMLA_RETRY_BACKOFF_SECONDS`. The log has no phase
   `retry`.
 - **A tag has to follow.** The minor moves: `v0.2.0` when nothing else was released since `v0.1.0`.
-- **The deploying repository changes the version only.** Nothing else there depends on what this removes.
+- **The deploying repository changes the version only.** Read there: nothing depends on what this removes.
 - **Order: the caller's change first, then this one.**
 
 | Deployed | What happens |
@@ -322,6 +322,7 @@ The only known caller is our own function; evidence in Jira.
 - **Developer:**
   - [.NET](../rules/dotnet.md): the example with `RetryTests`, the time the suite takes, the two rules about retries,
     the example test name, and the count of lines that cannot run.
+  - [The handbook](../handbook.md): the example that says the proxy retries a timeout.
   - [Glossary](../glossary.md): "Transient failure" and "Retry budget" go, and one term for the limit comes in.
   - [Testing at the boundaries](../reference/testing-at-the-boundaries.md): the two rows about retries.
   - [Project structure](../rules/project-structure.md), [Commit convention](../rules/commit-convention.md),
