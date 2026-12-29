@@ -13,7 +13,8 @@ In a file, a commit message, a branch name, a pull request or a review comment:
 - a project ID, an account or a hostname
 - a customer's name, or anything taken from a customer's data
 - an incident's details
-- how a private repository works, beyond what this repository's public files already say
+- how a private repository works, or a value it deploys, such as a timeout, beyond what this repository's public files
+  already say
 - that a security defect exists, or how it could be used, until its fix is live ([a security fix](#a-security-fix))
 - anything else that should be private
 

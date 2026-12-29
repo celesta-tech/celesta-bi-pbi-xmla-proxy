@@ -28,7 +28,8 @@ Most of the time goes into real retry waits. The tests run one at a time, becaus
 - **A caller reads the contract.** A header, a body field, a status code or a log field changes only when the plan says
   so, and [README.md](../../README.md) changes with it.
 - **A retry ends before the caller gives up.** A change to the attempts, the delays or a timeout says in the plan how long
-  the slowest request can take, and what the caller and the deployment allow.
+  the slowest request can take, and names the limits of the caller and the deployment. Their values stay in Jira
+  ([public text](public-text.md)).
 - **Status codes come from the exception's type**, never from its message. Only the retry decision reads messages.
 
 ## Code style

@@ -363,9 +363,9 @@ Where discovery is the valuable next step, the plan says so explicitly.
 Each repository has [its own ticket and its own
 plan](decisions/a-change-across-repositories-has-a-ticket-and-a-plan-in-each.md), linked to the others. Each plan
 names the shared contract, the order of deployment, and how its side works with the other's old version, since the two
-are never deployed at the same instant. A limit that spans them, such as a retry budget inside a timeout, is written
-down where the code that depends on it is. Another repository is read, never changed from here, and what a private one
-says stays out of this one.
+are never deployed at the same instant. A limit that spans them, such as a retry budget inside a timeout, is named
+where the code that depends on it is, and its deployed value stays in Jira. Another repository is read, never changed
+from here, and what a private one says stays out of this one.
 
 ### A plan expires as a source of truth
 

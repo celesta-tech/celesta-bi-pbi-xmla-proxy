@@ -22,7 +22,7 @@ change in one of them, and they are never deployed at the same instant.
 ## Consequences
 
 - Each ticket has one status and one plan.
-- A limit that spans repositories is written down where the code that depends on it is.
+- A limit that spans repositories is named where the code that depends on it is, and its deployed value stays in Jira.
 - What a private repository says stays out of the plan here.
 
 ## See Also
