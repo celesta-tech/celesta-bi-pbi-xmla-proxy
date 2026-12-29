@@ -124,8 +124,8 @@ Three rules hold for every type:
 
 - **Test the premise, not the person.** Where the code disagrees, say so plainly and let them decide what it means.
   They may know something the code does not show.
-- **Report it in their terms**, not in method names. "A query that Power BI throttles is tried again" lands.
-  "`IsTransientFailure` returns true" does not.
+- **Report it in their terms**, not in method names. "A query that Power BI never answers gets a `504`" lands.
+  "`ClassifyTopLevelStatusCode` returns 504" does not.
 - **Say how you checked.** "Read but not run", "reproduced in a test" and "seen in the function's logs" carry
   different weight, and the person deciding is entitled to know which one they have.
 

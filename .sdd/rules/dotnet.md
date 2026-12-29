@@ -9,16 +9,16 @@ How the function and the scripts around it are styled, built, tested, secured an
 Needs the .NET 8 SDK. Nothing else runs: the suite is offline.
 
 ```bash
-# The whole suite, about a minute with the build
+# The whole suite, with the build
 dotnet test -c Release
 ```
 
 ```bash
 # One class
-dotnet test -c Release --filter FullyQualifiedName~RetryTests
+dotnet test -c Release --filter FullyQualifiedName~TimeLimitTests
 ```
 
-Most of the time goes into real retry waits. The tests run one at a time, because some replace the console output.
+The tests run one at a time, because some replace the console output.
 
 ---
 
@@ -27,10 +27,11 @@ Most of the time goes into real retry waits. The tests run one at a time, becaus
 - Follow the code around the change. Add no abstraction, setting or dependency the plan does not name.
 - **A caller reads the contract.** A header, a body field, a status code or a log field changes only when the plan says
   so, and [README.md](../../README.md) changes with it.
-- **A retry ends before the caller gives up.** A change to the attempts, the delays or a timeout says in the plan how long
-  the slowest request can take, and names the limits of the caller and the deployment. Their values stay in Jira
+- **The function tries once.** Retrying is the caller's, which knows how long it can wait.
+- **A request ends before the caller gives up.** A change to a time limit says in the plan how long the slowest request
+  can take, and names the limits of the caller and the deployment. Their values stay in Jira
   ([public text](public-text.md)).
-- **Status codes come from the exception's type**, never from its message. Only the retry decision reads messages.
+- **Status codes come from the exception's type**, never from its message.
 
 ## Code style
 
@@ -85,14 +86,14 @@ python .github/scripts/check_tests.py
   never by making a private member public.
 - **Against the stand-in** (`TestInfrastructure/XmlaStandIn.cs`), for the adapter: the real ADOMD client talks to a server
   on the loopback address. Never a live endpoint.
-- **Both sides of each rule**: the failure that is retried and the one beside it that is not, the length that is cut and
-  the one that is not.
+- **Both sides of each rule**: the failure that is a `502` and the one beside it that is a `400`, the length that is cut
+  and the one that is not.
 - **A bug fix starts with a test that fails** without the fix. [A security fix](public-text.md#a-security-fix) does too, and
   its test is named for what the code now does.
 - **A test that pins a known defect says so** in a comment, so the ticket that fixes it knows to change the test.
   Never one with a security consequence: that is reported, not pinned.
-- Assert what a caller or an operator sees: the status, the body, the header, the log line, the number of attempts.
-- **The name says the behaviour**, in words joined by underscores: `Transient_failure_exhausts_retries_and_returns_504`.
+- Assert what a caller or an operator sees: the status, the body, the header, the log line, the time it took.
+- **The name says the behaviour**, in words joined by underscores: `Throttled_connection_is_tried_once_and_returns_502`.
 - **It fails when the behaviour it names is wrong.** A test that only runs the code proves nothing.
 - **Never skipped**, and never on another framework: xunit here, `unittest` for the scripts, in a `test_*.py` beside
   each one.

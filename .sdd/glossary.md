@@ -29,15 +29,6 @@ What a query runs against, named by the `x-pbi-dataset-name` header. Power BI's 
 The user a query runs as, from `impersonatedUserName` in the body. It reaches XMLA as `EffectiveUserName`, so the model's
 row-level security applies to that user.
 
-### Transient failure
-
-A failure that may not happen again: a timeout, a socket or IO error, a dependency's cancellation, or a status or message
-on the retry lists. Only these are retried ([README](../README.md#retry-behaviour)).
-
-### Retry budget
-
-The longest a request can spend on attempts and delays together. It has to end before the caller, or the deployment's
-timeout, gives up ([.NET](rules/dotnet.md#code)).
 
 ### Phase
 

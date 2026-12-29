@@ -8,9 +8,6 @@ using System.IO;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
-using System.Net;
-using System.Threading;
-using System.Text.RegularExpressions;
 
 namespace Celesta.Bi.Pbi.XmlaProxy;
 
@@ -46,32 +43,6 @@ public class Function : IHttpFunction
     {
         _connectionFactory = connectionFactory;
     }
-
-    private static readonly string[] AuthScopes = ["https://analysis.windows.net/powerbi/api/.default"];
-    private static readonly RetryPolicySettings RetryPolicy = LoadRetryPolicySettings();
-    private static readonly HttpStatusCode[] TransientHttpStatusCodes =
-    [
-        HttpStatusCode.TooManyRequests,
-        HttpStatusCode.BadGateway,
-        HttpStatusCode.ServiceUnavailable,
-        HttpStatusCode.GatewayTimeout
-    ];
-    private static readonly string[] TransientMessageMarkers =
-    [
-        "timeout",
-        "timed out",
-        "temporarily unavailable",
-        "service unavailable",
-        "gateway",
-        "transport-level error",
-        "connection reset",
-        "forcibly closed",
-        "network",
-        "throttl",
-        "rate limit"
-    ];
-    private static readonly Regex TransientStatusCodeRegex =
-        new(@"\b(429|502|503|504)\b", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     // ASP.NET Core's StatusCodes class does not define 499 (it is a non-standard
     // "Client Closed Request" code, originally from nginx), so we declare it here.
@@ -223,15 +194,8 @@ public class Function : IHttpFunction
         try
         {
             // Opening the connection to Pbi XMLA endpoint
-            await ExecuteWithRetryAsync(
-                operation: () =>
-                {
-                    connection.Open();
-                    return true;
-                },
-                operationName: "connection open",
-                requestId: requestId,
-                cancellationToken: context.RequestAborted);
+            context.RequestAborted.ThrowIfCancellationRequested();
+            connection.Open();
 
             Log(SeverityInfo, "XMLA connection opened.", requestId, "connection_open");
 
@@ -249,11 +213,8 @@ public class Function : IHttpFunction
                 using var command = connection.CreateCommand(queryItem.Query);
                 try
                 {
-                    using var reader = await ExecuteWithRetryAsync(
-                        operation: () => command.ExecuteReader(),
-                        operationName: operationName,
-                        requestId: requestId,
-                        cancellationToken: context.RequestAborted);
+                    context.RequestAborted.ThrowIfCancellationRequested();
+                    using var reader = command.ExecuteReader();
                     var rows = new List<Dictionary<string, object>>();
 
                     while (reader.Read())
@@ -385,138 +346,9 @@ public class Function : IHttpFunction
         await context.Response.WriteAsync(JsonSerializer.Serialize(errorResponse));
     }
 
-    private static RetryPolicySettings LoadRetryPolicySettings()
-    {
-        const int defaultMaxAttempts = 4;
-        var defaultBackoffDelays = new[]
-        {
-            TimeSpan.FromSeconds(5),
-            TimeSpan.FromSeconds(10),
-            TimeSpan.FromSeconds(30)
-        };
-
-        var maxAttempts = defaultMaxAttempts;
-        var maxAttemptsRaw = Environment.GetEnvironmentVariable("PBI_XMLA_RETRY_MAX_ATTEMPTS");
-        if (int.TryParse(maxAttemptsRaw, out var parsedMaxAttempts) && parsedMaxAttempts > 0)
-        {
-            maxAttempts = parsedMaxAttempts;
-        }
-
-        var backoffDelays = defaultBackoffDelays;
-        var delaysRaw = Environment.GetEnvironmentVariable("PBI_XMLA_RETRY_BACKOFF_SECONDS");
-        if (!string.IsNullOrWhiteSpace(delaysRaw))
-        {
-            var parsedDelays = delaysRaw
-                .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-                .Select(value => int.TryParse(value, out var seconds) ? seconds : -1)
-                .Where(seconds => seconds > 0)
-                .Select(seconds => TimeSpan.FromSeconds(seconds))
-                .ToArray();
-
-            if (parsedDelays.Length > 0)
-            {
-                backoffDelays = parsedDelays;
-            }
-        }
-
-        return new RetryPolicySettings(maxAttempts, backoffDelays);
-    }
-
-    private static async Task<T> ExecuteWithRetryAsync<T>(
-        Func<T> operation,
-        string operationName,
-        string requestId,
-        CancellationToken cancellationToken)
-    {
-        for (var attempt = 1; attempt <= RetryPolicy.MaxAttempts; attempt++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            try
-            {
-                var result = operation();
-                if (attempt > 1)
-                {
-                    Log(SeverityInfo,
-                        $"{operationName} succeeded on attempt {attempt}/{RetryPolicy.MaxAttempts}.",
-                        requestId, "retry", operationName: operationName,
-                        attempt: attempt, maxAttempts: RetryPolicy.MaxAttempts);
-                }
-                return result;
-            }
-            catch (Exception ex) when (IsTransientFailure(ex, cancellationToken) && attempt < RetryPolicy.MaxAttempts)
-            {
-                var delay = GetRetryDelay(attempt);
-                Log(SeverityWarning,
-                    $"{operationName} attempt {attempt}/{RetryPolicy.MaxAttempts} failed; retrying in {delay.TotalSeconds:F1}s.",
-                    requestId, "retry", operationName: operationName,
-                    attempt: attempt, maxAttempts: RetryPolicy.MaxAttempts,
-                    exceptionType: ex.GetType().FullName, exceptionMessage: GetShortExceptionMessage(ex));
-                await Task.Delay(delay, cancellationToken);
-            }
-            catch (Exception ex) when (IsTransientFailure(ex, cancellationToken))
-            {
-                Log(SeverityError,
-                    $"{operationName} attempt {attempt}/{RetryPolicy.MaxAttempts} failed; retry policy exhausted.",
-                    requestId, "retry", operationName: operationName,
-                    attempt: attempt, maxAttempts: RetryPolicy.MaxAttempts,
-                    exceptionType: ex.GetType().FullName, exceptionMessage: GetShortExceptionMessage(ex));
-                throw;
-            }
-        }
-
-        throw new InvalidOperationException("Retry policy exhausted unexpectedly.");
-    }
-
-    private static TimeSpan GetRetryDelay(int failedAttempt)
-    {
-        var delayIndex = Math.Min(failedAttempt - 1, RetryPolicy.BackoffDelays.Length - 1);
-        var baseDelay = RetryPolicy.BackoffDelays[delayIndex];
-        var jitterMilliseconds = Random.Shared.Next(100, 751);
-        return baseDelay + TimeSpan.FromMilliseconds(jitterMilliseconds);
-    }
-
-    private static bool IsTransientFailure(Exception ex, CancellationToken cancellationToken)
-    {
-        // A cancellation is transient only when it did NOT originate from the caller.
-        // A dependency-side XMLA cancel ("A task was canceled") while the caller is still
-        // connected should be retried; a caller-aborted request should not.
-        if (ex is OperationCanceledException)
-        {
-            return !cancellationToken.IsCancellationRequested;
-        }
-
-        if (TryGetExceptionInChain<TimeoutException>(ex, out _))
-        {
-            return true;
-        }
-
-        if (TryGetExceptionInChain<System.Net.Sockets.SocketException>(ex, out _))
-        {
-            return true;
-        }
-
-        if (TryGetExceptionInChain<IOException>(ex, out _))
-        {
-            return true;
-        }
-
-        if (TryGetExceptionInChain<System.Net.Http.HttpRequestException>(ex, out var httpRequestException)
-            && httpRequestException.StatusCode.HasValue
-            && TransientHttpStatusCodes.Contains(httpRequestException.StatusCode.Value))
-        {
-            return true;
-        }
-
-        var message = GetShortExceptionMessage(ex).ToLowerInvariant();
-        return TransientMessageMarkers.Any(marker => message.Contains(marker))
-            || TransientStatusCodeRegex.IsMatch(message);
-    }
-
     /// <summary>
     /// Maps a top-level (unhandled) exception to an HTTP status code. Ordered, first match
-    /// wins, and TYPE-DRIVEN only — message markers and the transient status-code regex are
-    /// deliberately NOT consulted here (they belong to the retry decision, not status mapping).
+    /// wins, and TYPE-DRIVEN only: the text of a message never decides a status.
     /// </summary>
     private static int ClassifyTopLevelStatusCode(Exception ex, bool callerAborted)
     {
@@ -559,8 +391,6 @@ public class Function : IHttpFunction
         string requestId,
         string phase,
         string operationName = null,
-        int? attempt = null,
-        int? maxAttempts = null,
         string exceptionType = null,
         string exceptionMessage = null)
     {
@@ -573,8 +403,6 @@ public class Function : IHttpFunction
         };
 
         if (operationName != null) entry["operationName"] = operationName;
-        if (attempt.HasValue) entry["attempt"] = attempt.Value;
-        if (maxAttempts.HasValue) entry["maxAttempts"] = maxAttempts.Value;
         if (exceptionType != null) entry["exceptionType"] = exceptionType;
         if (exceptionMessage != null) entry["exceptionMessage"] = StripNewlines(exceptionMessage);
 
@@ -607,18 +435,5 @@ public class Function : IHttpFunction
 
         matchingException = null;
         return false;
-    }
-
-    private sealed class RetryPolicySettings
-    {
-        public RetryPolicySettings(int maxAttempts, TimeSpan[] backoffDelays)
-        {
-            MaxAttempts = maxAttempts;
-            BackoffDelays = backoffDelays.Length > 0 ? backoffDelays : [TimeSpan.FromSeconds(5)];
-        }
-
-        public int MaxAttempts { get; }
-
-        public TimeSpan[] BackoffDelays { get; }
     }
 }

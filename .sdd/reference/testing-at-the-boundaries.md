@@ -17,8 +17,7 @@ boundary.
 |---|---|---|---|
 | The request: headers and JSON body | The caller | `HandleAsync` | `HttpContractTests`, `QueryExecutionTests` |
 | XMLA answers and ADOMD's exceptions | Power BI, and the ADOMD client | `Xmla/AdomdXmlaConnection.cs` | `AdomdAdapterTests`, against the stand-in |
-| The messages and statuses that decide a retry | Power BI, .NET, the network | `IsTransientFailure` | `RetryTests` |
-| The retry variables | The deploying repository | `LoadRetryPolicySettings` | `RetryTests`, through `TestEnvironment` |
+| The exceptions that decide a status | The ADOMD client, .NET, the network | `ClassifyTopLevelStatusCode` | `StatusClassificationTests`, `TimeLimitTests` |
 
 ---
 
@@ -28,9 +27,9 @@ boundary.
 |---|---|
 | Something missing | A header, the body, a message on an exception |
 | Something empty or null | A `null` body, an empty impersonated user, a query with no text |
-| Something in the wrong form | A delay that is not a number, a body that is not JSON |
+| Something in the wrong form | A body that is not JSON |
 | Something that arrives late | An error after the first row |
-| Something not recognised | An XMLA answer of an unknown shape, a status the retry list does not name |
+| Something not recognised | An XMLA answer of an unknown shape |
 
 For each one, decide what should happen and assert it. "It did not throw" is not a decision.
 

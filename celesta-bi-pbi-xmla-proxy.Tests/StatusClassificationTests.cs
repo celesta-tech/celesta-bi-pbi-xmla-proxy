@@ -62,7 +62,7 @@ public class StatusClassificationTests
     public async Task Generic_exception_with_misleading_text_still_maps_to_500()
     {
         // Classification is TYPE-driven, not text-driven: a "504"/"timeout" message on a generic
-        // exception must NOT be promoted to 504 (even though the retry layer may treat it as transient).
+        // exception must NOT be promoted to 504.
         (await StatusWhenOpenThrows(new InvalidOperationException("received 504 gateway timeout")))
             .Should().Be(StatusCodes.Status500InternalServerError);
     }

@@ -14,7 +14,7 @@ internal sealed class AdomdXmlaConnectionFactory : IXmlaConnectionFactory
 /// Adapts <see cref="AdomdConnection"/> to <see cref="IXmlaConnection"/>. ADOMD exceptions are
 /// translated to <see cref="XmlaException"/> (preserving the original as the inner exception);
 /// non-ADOMD exceptions (timeouts, sockets, IO, HTTP) are left to propagate untouched so the
-/// retry and status-classification logic can inspect them in the chain.
+/// status classification can inspect them in the chain.
 /// </summary>
 internal sealed class AdomdXmlaConnection : IXmlaConnection
 {

@@ -71,22 +71,15 @@ Every response — success, validation failure, or error — carries an `x-reque
 
 The function writes single-line JSON log entries to stdout, which Cloud Logging ingests directly. The `severity` and `message` fields are promoted by Cloud Logging.
 
-Fields: `severity`, `message`, `requestId`, `phase`, and where applicable `operationName`, `attempt`, `maxAttempts`, `exceptionType`, `exceptionMessage`. The connection string, the `x-pbi-client-secret` header, and raw request headers are never logged.
+Fields: `severity`, `message`, `requestId`, `phase`, and where applicable `operationName`, `exceptionType`, `exceptionMessage`. The connection string, the `x-pbi-client-secret` header, and raw request headers are never logged.
 
-Phases (`phase`): `handler_entry`, `body_parse`, `connection_open`, `query_execution`, `connection_close`, `retry`, `response`, `error`.
+Phases (`phase`): `handler_entry`, `body_parse`, `connection_open`, `query_execution`, `connection_close`, `response`, `error`.
 
-Severities: `INFO` for normal phases and the `499` case; `WARNING` for each retry attempt and for validation failures (`400`/`501`); `ERROR` for retry exhaustion and top-level `5xx` errors.
+Severities: `INFO` for normal phases and the `499` case; `WARNING` for validation failures (`400`/`501`) and queries that fail; `ERROR` for top-level `5xx` errors.
 
-### Retry behaviour
+### Retries
 
-Transient failures opening the connection or executing a query are retried with exponential-style backoff and jitter. Cancellations are classified at the point of failure: a dependency-side cancellation while the caller is still connected is treated as transient (retried), whereas a caller-aborted request is not retried.
-
-Two environment variables tune the policy:
-
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `PBI_XMLA_RETRY_MAX_ATTEMPTS` | `4` | Maximum number of attempts (including the first) per operation. |
-| `PBI_XMLA_RETRY_BACKOFF_SECONDS` | `5,10,30` | Comma-separated backoff delays in seconds. The last value is reused once exhausted; a small random jitter is added to each delay. |
+The function tries each step once and never retries: that is the caller's decision. `502` and `504` mean that the same request may succeed later. `400` and `500` mean that sending it again unchanged is not expected to help.
 
 ## Deployment on GCP
 ```shell

@@ -28,7 +28,7 @@ Two kinds of thing are regularly mistaken for one, and neither belongs here.
 | It says | Where it lives |
 |---|---|
 | **Why the system is the way it is**, with the alternatives that were rejected | [Decisions](../decisions/), or closer to the code when the choice [reaches no further](../decisions/README.md#where-the-reasoning-goes-instead) |
-| **What is true today**: which status an error gives, which failures are retried | The code, its comments and [README.md](../../README.md) |
+| **What is true today**: which status an error gives, what a log line holds | The code, its comments and [README.md](../../README.md) |
 
 The test is whether a choice was made. *"A test never calls a live endpoint"* is standard practice with no alternative
 seriously weighed, so it is a rule. *"A merge deploys nothing"* is a choice with a rejected alternative and consequences

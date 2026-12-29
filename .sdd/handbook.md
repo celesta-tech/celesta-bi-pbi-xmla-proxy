@@ -59,9 +59,9 @@ can improve, and they inform the next decision.
 
 ### Say how you know
 
-A statement of fact carries how it was established, or it is marked as unverified. "The proxy retries a timeout" and
-"the proxy appears to retry a timeout, read but not run" are different claims, and only one of them is safe to plan
-against.
+A statement of fact carries how it was established, or it is marked as unverified. "The proxy answers a timeout with a
+`504`" and "the proxy appears to answer a timeout with a `504`, read but not run" are different claims, and only one of
+them is safe to plan against.
 
 The habit is one question, asked of any factual claim before it is written down: **what would show this to be
 wrong?** A claim nobody can answer that for is an assumption, and writing it as an assumption costs nothing.
@@ -161,7 +161,7 @@ and recorded in the plan**, so the commands can act on it instead of each person
 
 A change is **small** unless one of these holds, in which case it is at least **normal**:
 
-- it changes the HTTP contract, the retry policy, a timeout or a log field
+- it changes the HTTP contract, a time limit or a log field
 - it touches how a credential is handled
 - it touches CI, the release or [a gate](rules/gates.md)
 - it needs a live run

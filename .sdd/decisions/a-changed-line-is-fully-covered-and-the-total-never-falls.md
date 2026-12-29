@@ -11,7 +11,7 @@ recorded minimum that only goes up.** There is no exclusion list. Duplication an
 
 ## Context
 
-The code is small, and its risk is in the paths that run when something else fails: the retries, the statuses, the
+The code is small, and its risk is in the paths that run when something else fails: the time limit, the statuses, the
 adapter. The suite missed those paths, and most of them were cheap to reach.
 
 ## Alternatives considered
