@@ -53,7 +53,7 @@ public class LogTests
     {
         var calls = 0;
         var fake = new FakeXmlaConnection(
-            onExecuteReader: () => ++calls == 2 ? new XmlaModelQueryException("bad query", null!) : null);
+            onExecuteReader: () => ++calls == 2 ? throw new XmlaModelQueryException("bad query", null!) : null);
 
         var lines = await LogOf(fake.AsFactory(), CreateContext(queries: 2));
 
@@ -73,7 +73,7 @@ public class LogTests
             onExecuteReader: () =>
             {
                 hang.Wait();
-                return new XmlaException("too late", null!);
+                throw new XmlaException("too late", null!);
             },
             onDispose: () => disposals.Release());
         var sut = new Function(fake.AsFactory(), TimeSpan.FromMilliseconds(300));
@@ -98,7 +98,7 @@ public class LogTests
     [Fact]
     public async Task Failure_while_opening_is_logged_with_the_step()
     {
-        var fake = new FakeXmlaConnection(onOpen: _ => new IOException("reset"));
+        var fake = new FakeXmlaConnection(onOpen: _ => throw new IOException("reset"));
 
         var lines = await LogOf(fake.AsFactory(), CreateContext());
 
@@ -114,7 +114,7 @@ public class LogTests
         var fake = new FakeXmlaConnection(onOpen: _ =>
         {
             caller.Cancel();
-            return new OperationCanceledException("left");
+            throw new OperationCanceledException("left");
         });
         var context = CreateContext();
         context.RequestAborted = caller.Token;
@@ -155,7 +155,7 @@ public class LogTests
     [InlineData("nothing to remove", "nothing to remove")]
     public async Task Address_in_a_message_is_not_logged(string message, string logged)
     {
-        var fake = new FakeXmlaConnection(onExecuteReader: () => new XmlaModelQueryException(message, null!));
+        var fake = new FakeXmlaConnection(onExecuteReader: () => throw new XmlaModelQueryException(message, null!));
         var context = CreateContext(user: "domain\\\\someone");
 
         var lines = await LogOf(fake.AsFactory(), context);
@@ -170,7 +170,7 @@ public class LogTests
     public async Task Address_across_the_cut_is_not_logged_in_part()
     {
         var message = new string('a', 990) + " other.person@example.com";
-        var fake = new FakeXmlaConnection(onOpen: _ => new IOException(message));
+        var fake = new FakeXmlaConnection(onOpen: _ => throw new IOException(message));
 
         var lines = await LogOf(fake.AsFactory(), CreateContext());
 
@@ -268,24 +268,29 @@ public class LogTests
         ShouldHoldNoSetting(body, lines);
     }
 
-    public static TheoryData<Func<string, Exception>> FailuresAboutTheSettings => new()
+    public static TheoryData<Action<string>> FailuresAboutTheSettings => new()
     {
-        settings => new IOException(settings),
-        settings => new XmlaException(settings, null!),
-        settings => new XmlaConnectionException(settings, null!),
-        settings => new XmlaModelQueryException(settings, null!),
-        settings => new IOException(Uri.EscapeDataString(settings)),
-        _ => new ArgumentException("The value 'part-of-a-setting' is not supported."),
+        settings => throw new IOException(settings),
+        settings => throw new XmlaException(settings, null!),
+        settings => throw new XmlaConnectionException(settings, null!),
+        settings => throw new XmlaModelQueryException(settings, null!),
+        settings => throw new IOException(Uri.EscapeDataString(settings)),
+        _ => throw new ArgumentException("The value 'part-of-a-setting' is not supported."),
     };
 
     [Theory]
     [MemberData(nameof(FailuresAboutTheSettings))]
-    public async Task Message_that_may_repeat_a_setting_is_withheld(Func<string, Exception> fail)
+    public async Task Message_that_may_repeat_a_setting_is_withheld(Action<string> fail)
     {
         foreach (var whileOpening in new[] { true, false })
         {
             FakeXmlaConnectionFactory? factory = null;
-            Exception Failure() => fail(factory!.ConnectionString!);
+            Exception? Failure()
+            {
+                fail(factory!.ConnectionString!);
+                return null;
+            }
+
             factory = (whileOpening
                 ? new FakeXmlaConnection(onOpen: _ => Failure())
                 : new FakeXmlaConnection(onExecuteReader: Failure)).AsFactory();

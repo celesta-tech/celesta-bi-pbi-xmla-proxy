@@ -25,19 +25,23 @@ public class TimeLimitTests
     // What a request may take over its limit on a busy machine, well under the time a hang would last.
     private static readonly TimeSpan Slack = TimeSpan.FromSeconds(3);
 
-    public static TheoryData<Exception, int> PassingFailures => new()
+    public static TheoryData<Action, int> PassingFailures => new()
     {
-        { new TimeoutException("timed out"), StatusCodes.Status504GatewayTimeout },
-        { new TaskCanceledException("A task was canceled."), StatusCodes.Status504GatewayTimeout },
-        { new IOException("connection reset"), StatusCodes.Status502BadGateway },
-        { new HttpRequestException("busy", null, HttpStatusCode.ServiceUnavailable), StatusCodes.Status502BadGateway },
+        { () => throw new TimeoutException("timed out"), StatusCodes.Status504GatewayTimeout },
+        { () => throw new TaskCanceledException("A task was canceled."), StatusCodes.Status504GatewayTimeout },
+        { () => throw new IOException("connection reset"), StatusCodes.Status502BadGateway },
+        { () => throw new HttpRequestException("busy", null, HttpStatusCode.ServiceUnavailable), StatusCodes.Status502BadGateway },
     };
 
     [Theory]
     [MemberData(nameof(PassingFailures))]
-    public async Task Failed_connection_is_tried_once(Exception failure, int expectedStatus)
+    public async Task Failed_connection_is_tried_once(Action fail, int expectedStatus)
     {
-        var fake = new FakeXmlaConnection(onOpen: _ => failure);
+        var fake = new FakeXmlaConnection(onOpen: _ =>
+        {
+            fail();
+            return null;
+        });
         var context = HttpContextFactory.CreateValidPostContext();
 
         await new Function(fake.AsFactory()).HandleAsync(context);
@@ -48,13 +52,14 @@ public class TimeLimitTests
 
     [Theory]
     [MemberData(nameof(PassingFailures))]
-    public async Task Failed_query_is_tried_once(Exception failure, int expectedStatus)
+    public async Task Failed_query_is_tried_once(Action fail, int expectedStatus)
     {
         var executions = 0;
         var fake = new FakeXmlaConnection(onExecuteReader: () =>
         {
             executions++;
-            return failure;
+            fail();
+            return null;
         });
         var context = HttpContextFactory.CreateValidPostContext();
 
@@ -67,7 +72,7 @@ public class TimeLimitTests
     [Fact]
     public async Task Throttled_connection_is_tried_once_and_returns_502()
     {
-        var fake = new FakeXmlaConnection(onOpen: _ => new XmlaException("The request was throttled.", null!));
+        var fake = new FakeXmlaConnection(onOpen: _ => throw new XmlaException("The request was throttled.", null!));
         var context = HttpContextFactory.CreateValidPostContext();
 
         await new Function(fake.AsFactory()).HandleAsync(context);
@@ -83,7 +88,7 @@ public class TimeLimitTests
         var fake = new FakeXmlaConnection(onExecuteReader: () =>
         {
             executions++;
-            return new XmlaModelQueryException("The request was throttled.", null!);
+            throw new XmlaModelQueryException("The request was throttled.", null!);
         });
         var context = HttpContextFactory.CreateValidPostContext();
 
