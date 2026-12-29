@@ -20,4 +20,10 @@ node_modules
 # knows which project to build (it errors if it finds more than one).
 celesta-bi-pbi-xmla-proxy.Tests/
 
+# The development process: not part of the deployed function.
+.sdd/
+.claude/
+CLAUDE.md
+.editorconfig
+
 #!include:.gitignore

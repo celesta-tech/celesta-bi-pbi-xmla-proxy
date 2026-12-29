@@ -1,0 +1,20 @@
+# The style of the C# code. The commands that check it are in .sdd/rules/dotnet.md, Code style.
+root = true
+
+[*.cs]
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+# A test is never skipped.
+dotnet_diagnostic.xUnit1004.severity = error
+
+[Function.cs]
+# The deployment names the class Function as the entry point, so it cannot be renamed.
+dotnet_diagnostic.CA1716.severity = none
+
+[celesta-bi-pbi-xmla-proxy.Tests/**.cs]
+# A test's name says its behaviour in words, joined by underscores.
+dotnet_diagnostic.CA1707.severity = none
+# A test builds the plain exception it needs.
+dotnet_diagnostic.CA2201.severity = none

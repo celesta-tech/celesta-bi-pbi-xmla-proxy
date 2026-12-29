@@ -10,6 +10,6 @@ internal static class TestEnvironment
     {
         // Keep retry tests fast and deterministic on local machines.
         Environment.SetEnvironmentVariable("PBI_XMLA_RETRY_MAX_ATTEMPTS", "3");
-        Environment.SetEnvironmentVariable("PBI_XMLA_RETRY_BACKOFF_SECONDS", "1,1");
+        Environment.SetEnvironmentVariable("PBI_XMLA_RETRY_BACKOFF_SECONDS", "1,not-a-number,1");
     }
 }

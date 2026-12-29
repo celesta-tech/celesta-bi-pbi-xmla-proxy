@@ -1,0 +1,56 @@
+name: ci
+
+# Checks the style and the tests of every push to a pull request. The steps are described in .sdd/rules/dotnet.md.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the changed lines and the minimum are compared with master
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.425
+
+      # The formatter and the analyzers come with the SDK, and the runner has newer ones.
+      - name: Use the pinned SDK
+        run: dotnet new globaljson --sdk-version 8.0.425 --roll-forward disable
+
+      - name: Check the workflows
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.8 -color=false
+
+      - name: Check the style of the scripts
+        run: |
+          pipx run ruff==0.14.5 check .github/scripts
+          pipx run ruff==0.14.5 format --check .github/scripts
+
+      - name: Check that every test runs
+        run: python3 .github/scripts/check_tests.py
+
+      - name: Test the checks
+        run: python3 -m unittest discover -s .github/scripts
+
+      - name: Check the format of the code
+        run: dotnet format celesta-bi-pbi-xmla-proxy.sln --verify-no-changes
+
+      - name: Check the code with the analyzers
+        # The audit is off here only: an advisory on a package is a warning of the Test step, not a finding in the code.
+        run: dotnet build -c Release --no-incremental -warnaserror -p:AnalysisMode=Recommended -p:NuGetAudit=false
+
+      - name: Test
+        run: dotnet test -c Release --collect "XPlat Code Coverage" --results-directory TestResults
+
+      - name: Check the total coverage
+        run: python3 .github/scripts/check_coverage.py TestResults/*/coverage.cobertura.xml TestResults/changed-lines.xml
+
+      - name: Check the coverage of the changed lines
+        run: >
+          pipx run --spec diff-cover==9.7.1
+          diff-cover TestResults/changed-lines.xml --compare-branch origin/master --fail-under 100

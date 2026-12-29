@@ -1,0 +1,22 @@
+#!/bin/sh
+# Text pushed here is public at once, so it is checked before it leaves. Set up once per clone:
+#   git config core.hooksPath .github/hooks
+refuse() { echo "pre-push: refused, $1" >&2; exit 1; }
+python=$(command -v python || command -v python3) || refuse "Python is needed to check the text"
+
+while read -r _ local_sha remote_ref remote_sha; do
+  deleted=; case $local_sha in *[!0]*) ;; *) deleted=1 ;; esac
+  if [ -n "$CLAUDECODE" ]; then
+    case $remote_ref in
+      refs/heads/master) refuse "an agent never pushes to master" ;;
+      refs/tags/*) refuse "an agent never pushes a tag" ;;
+    esac
+    [ -z "$deleted" ] || refuse "an agent never deletes a remote branch"
+    case $remote_sha in
+      *[!0]*) git merge-base --is-ancestor "$remote_sha" "$local_sha" || refuse "an agent never force-pushes" ;;
+    esac
+  fi
+  [ -n "$deleted" ] ||
+    "$python" "$(git rev-parse --show-toplevel)/.github/scripts/check_private_text.py" --range "$local_sha" --not --remotes ||
+    refuse "the text above has a private shape: see .sdd/rules/public-text.md"
+done

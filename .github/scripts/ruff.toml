@@ -1,0 +1,24 @@
+# The lint and format rules of the scripts. The commands are in .sdd/rules/dotnet.md, Code style.
+line-length = 120
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "S", "RUF", "ERA", "C90", "BLE", "TID251"]
+# The formatter owns code width; a long string or comment stays as written.
+ignore = ["E501"]
+
+[lint.mccabe]
+max-complexity = 10
+
+[lint.per-file-ignores]
+# Tests run the scripts as subprocesses and parse the reports they write themselves.
+"test_*.py" = ["S314", "S603"]
+
+# A test is never skipped, and unittest is the one runner.
+[lint.flake8-tidy-imports.banned-api]
+"unittest.skip".msg = "a test is never skipped"
+"unittest.skipIf".msg = "a test is never skipped"
+"unittest.skipUnless".msg = "a test is never skipped"
+"unittest.SkipTest".msg = "a test is never skipped"
+"unittest.expectedFailure".msg = "a test is never expected to fail"
+"pytest".msg = "the scripts' tests run on unittest"

@@ -4,6 +4,7 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using System;
 using System.Collections.Generic;
+using System.Data.Common;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Xunit;
@@ -112,5 +113,26 @@ public class QueryExecutionTests
         var error = JsonDocument.Parse(body).RootElement
             .GetProperty("results")[0].GetProperty("error");
         error.GetProperty("code").GetString().Should().Be("AdomdException");
+    }
+
+    [Theory]
+    [InlineData("\"user@example.com\"", "user@example.com")]
+    [InlineData("\"\"", null)]
+    [InlineData("null", null)]
+    public async Task Impersonated_user_becomes_the_effective_user(string impersonatedUserName, string? expected)
+    {
+        var factory = new FakeXmlaConnection().AsFactory();
+        var sut = new Function(factory);
+        var context = HttpContextFactory.CreateContext(
+            method: "POST",
+            body: $$"""{ "queries": [ { "query": "EVALUATE T" } ], "impersonatedUserName": {{impersonatedUserName}} }""",
+            headers: HttpContextFactory.BuildRequiredHeaders());
+
+        await sut.HandleAsync(context);
+
+        context.Response.StatusCode.Should().Be(StatusCodes.Status200OK);
+        var connection = new DbConnectionStringBuilder { ConnectionString = factory.ConnectionString };
+        connection.TryGetValue("EffectiveUserName", out var effectiveUser);
+        effectiveUser.Should().Be(expected);
     }
 }
