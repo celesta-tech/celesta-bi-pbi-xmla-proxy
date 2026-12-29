@@ -37,7 +37,7 @@ jobs:
         run: |
           git archive --format=zip -o "celesta-bi-pbi-xmla-proxy-${GITHUB_REF_NAME}.zip" HEAD \
             -- . ':(exclude)celesta-bi-pbi-xmla-proxy.Tests' ':(exclude)*.sln' ':(exclude).github' \
-            ':(exclude).sdd' ':(exclude).claude' ':(exclude)CLAUDE.md'
+            ':(exclude).sdd' ':(exclude).claude' ':(exclude)CLAUDE.md' ':(exclude).editorconfig'
 
       # gh release create fails if a release already exists for the tag, so the
       # tag and its asset are created exactly once (immutable).

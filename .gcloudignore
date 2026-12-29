@@ -24,5 +24,6 @@ celesta-bi-pbi-xmla-proxy.Tests/
 .sdd/
 .claude/
 CLAUDE.md
+.editorconfig
 
 #!include:.gitignore
