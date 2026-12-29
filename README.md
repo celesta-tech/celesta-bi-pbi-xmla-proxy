@@ -58,35 +58,54 @@ Every response — success, validation failure, or error — carries an `x-reque
 | Status | Meaning |
 | --- | --- |
 | `200 OK` | All queries executed successfully. |
-| `400 Bad Request` | Request validation failed (missing/invalid header or body), **or** at least one query returned a model/ADOMD error (the PBI-compatible per-query error contract; the `results[]` array reports which queries failed). |
+| `400 Bad Request` | Request validation failed (missing/invalid header or body), **or** Power BI refused at least one query, or an answer could not be read and is not one of those under `500` (the PBI-compatible per-query error contract; the `results[]` array reports which queries failed). |
 | `499 Client Closed Request` | The caller disconnected before the response completed. No body is returned. |
-| `500 Internal Server Error` | An unclassified unhandled error. |
+| `500 Internal Server Error` | An unclassified unhandled error. An answer of an unknown shape can give it too: when another query follows it, when it is empty and has no content type, or when it ends right after `</root>`. |
 | `501 Not Implemented` | The request used a method other than `POST`. |
-| `502 Bad Gateway` | A dependency/transport fault talking to the XMLA endpoint (ADOMD, socket, IO or HTTP error). |
-| `504 Gateway Timeout` | The upstream operation timed out, or a non-caller cancellation occurred. |
+| `502 Bad Gateway` | The connection to the XMLA endpoint could not be opened, or broke while a query ran or its answer was read. No `results` are returned, not even of the queries that had succeeded. |
+| `504 Gateway Timeout` | Power BI did not answer within [the time limit](#time-limit), or the operation was cancelled by something other than the caller. |
 
 `5xx` responses use the body shape `{ "error", "detail", "requestId", "exceptionType" }`. Top-level status classification is **type-driven** (based on the exception type in the chain), not derived from message text.
+
+### Time limit
+
+The function waits for Power BI for at most 50 seconds in a request. That covers opening the connection, every query and reading the answers. What is still unanswered then is given up, and the caller gets a `504`. When every query has its answer and only closing the connection hangs or fails, the caller still gets that answer, within the same 50 seconds.
+
+Each query also carries a limit of 55 seconds, which asks Power BI to stop a query the function has given up on.
+
+Do not deploy the function with a request timeout under the platform's default of 60 seconds. The platform would then end the request first, with an answer of its own.
 
 ### Structured logging
 
 The function writes single-line JSON log entries to stdout, which Cloud Logging ingests directly. The `severity` and `message` fields are promoted by Cloud Logging.
 
-Fields: `severity`, `message`, `requestId`, `phase`, and where applicable `operationName`, `attempt`, `maxAttempts`, `exceptionType`, `exceptionMessage`. The connection string, the `x-pbi-client-secret` header, and raw request headers are never logged.
-
-Phases (`phase`): `handler_entry`, `body_parse`, `connection_open`, `query_execution`, `connection_close`, `retry`, `response`, `error`.
-
-Severities: `INFO` for normal phases and the `499` case; `WARNING` for each retry attempt and for validation failures (`400`/`501`); `ERROR` for retry exhaustion and top-level `5xx` errors.
-
-### Retry behaviour
-
-Transient failures opening the connection or executing a query are retried with exponential-style backoff and jitter. Cancellations are classified at the point of failure: a dependency-side cancellation while the caller is still connected is treated as transient (retried), whereas a caller-aborted request is not retried.
-
-Two environment variables tune the policy:
-
-| Variable | Default | Meaning |
+| Field | On | Value |
 | --- | --- | --- |
-| `PBI_XMLA_RETRY_MAX_ATTEMPTS` | `4` | Maximum number of attempts (including the first) per operation. |
-| `PBI_XMLA_RETRY_BACKOFF_SECONDS` | `5,10,30` | Comma-separated backoff delays in seconds. The last value is reused once exhausted; a small random jitter is added to each delay. |
+| `severity`, `message`, `requestId`, `phase` | Every line | |
+| `workspace` | Every line of a valid request | The last part of the XMLA endpoint. Absent when the endpoint has none |
+| `dataset` | Every line of a valid request | The `x-pbi-dataset-name` header |
+| `accountCode` | Every line of a valid request with an impersonated user | A code for the user ([below](#finding-an-account)) |
+| `operationName`, `queryNumber` | The lines about a query | The query's position in the request. `queryNumber` starts at 1 |
+| `durationMs` | The line that ends a step, and the last line of the request | The time of the step, or of the whole request |
+| `exceptionType`, `exceptionMessage` | Failures | The message is cut at 1,000 characters |
+
+Phases (`phase`): `handler_entry`, `body_parse`, `connection_open`, `query_execution`, `connection_close`, `response`, `error`. A step that fails or never ends has a line in its own phase, followed by the `error` line of the request. After a `connection_close` that fails, the last line is the `response` one.
+
+Severities: `INFO` for normal phases and the `499` case; `WARNING` for validation failures (`400`/`501`) and for the step that failed; `ERROR` for the last line of a `5xx`.
+
+The connection string, the `x-pbi-client-secret` header and raw request headers are never logged. In every logged text, `[email]` replaces the impersonated user and any word with an `@`, or its URL-encoded form `%40`, in it. A fixed text replaces three kinds of message, in the log and in the response: any failure to create the connection, an argument error while it opens, and a message that holds the client secret.
+
+#### Finding an account
+
+`accountCode` is the same for every request with the same user and the same client secret. It cannot be turned back into the address. To find a known account in the log, compute its code from the address in lower case, with the client secret in the variable `CLIENT_SECRET`:
+
+```shell
+printf %s 'user@example.com' | openssl dgst -sha256 -hmac "$CLIENT_SECRET" | sed 's/.*= //' | cut -c1-12
+```
+
+### Retries
+
+The function tries each step once and never retries: that is the caller's decision. `502` and `504` mean that the same request may succeed later. `400` and `500` mean that sending it again unchanged is not expected to help.
 
 ## Deployment on GCP
 ```shell

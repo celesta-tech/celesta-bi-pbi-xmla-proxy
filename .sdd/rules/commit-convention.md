@@ -88,7 +88,7 @@ it out.
 
 | Scope | Covers |
 |---|---|
-| `proxy` | `Function.cs`: the HTTP contract, the retries, the logs |
+| `proxy` | `Function.cs`: the HTTP contract, the logs |
 | `xmla` | `Xmla/`: the seam around the ADOMD client |
 | `release` | `release.yml`, `.gcloudignore` and what the zip holds |
 | `ci` | The rest of `.github/` |
@@ -112,7 +112,7 @@ it out.
 - Imperative mood: `add`, `fix`, `remove`, not `added` or `adds`.
 - Say what the change does, not what the ticket asked for. Those diverge, and the commit records the former.
 - No closing period. Keep the subject under about 72 characters, the key aside.
-- Name the observable effect where you can. `fix(proxy): retry a query the server throttled` is useful.
+- Name the observable effect where you can. `fix(proxy): return 502 when the connection breaks` is useful.
   `fix(proxy): fix bug` is not.
 - Never a subject that is meaningless out of context, such as `fix: address review comments`.
 - Nothing [private](public-text.md): a commit message cannot be taken back once pushed.

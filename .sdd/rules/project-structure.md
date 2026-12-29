@@ -7,7 +7,7 @@ Where things live, and what may be added where.
 ## Layout
 
 ```text
-Function.cs                         the function: the HTTP contract, the retries, the status codes, the logs
+Function.cs                         the function: the HTTP contract, the status codes, the logs
 Xmla/                               the seam around the ADOMD client: interfaces, the adapter, our exceptions
 celesta-bi-pbi-xmla-proxy.csproj    the one project the release ships
 celesta-bi-pbi-xmla-proxy.sln       the function and its tests, for local builds

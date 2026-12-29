@@ -1,6 +1,11 @@
 using Google.Cloud.Functions.Framework;
 using Microsoft.AspNetCore.Http;
 using System;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Celesta.Bi.Pbi.XmlaProxy.Xmla;
 using System.Text.Json;
@@ -8,9 +13,6 @@ using System.IO;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Linq;
-using System.Net;
-using System.Threading;
-using System.Text.RegularExpressions;
 
 namespace Celesta.Bi.Pbi.XmlaProxy;
 
@@ -34,44 +36,30 @@ public sealed class QueryItem
 
 public class Function : IHttpFunction
 {
+    // How long a request waits for Power BI, from opening the connection to closing it. A platform ends a request after
+    // 60 seconds by default: ten are left to start, to read the request and to answer.
+    private static readonly TimeSpan PowerBiLimit = TimeSpan.FromSeconds(50);
+
+    // Power BI is told to stop a query this long after the limit. With the same limit its own timeout could come first,
+    // as the error of a refused query, and the caller would not know that it can try again.
+    private static readonly TimeSpan PowerBiMargin = TimeSpan.FromSeconds(5);
+
     private readonly IXmlaConnectionFactory _connectionFactory;
+    private readonly TimeSpan _limit;
 
     /// <summary>Production constructor used by the Functions Framework: connects via real ADOMD.</summary>
     public Function() : this(new AdomdXmlaConnectionFactory())
     {
     }
 
-    /// <summary>Test seam: injects an XMLA connection factory (e.g. a fake) without a live endpoint.</summary>
-    internal Function(IXmlaConnectionFactory connectionFactory)
+    /// <summary>
+    /// Test seam: injects an XMLA connection factory (e.g. a fake) without a live endpoint, and a shorter limit.
+    /// </summary>
+    internal Function(IXmlaConnectionFactory connectionFactory, TimeSpan? limit = null)
     {
         _connectionFactory = connectionFactory;
+        _limit = limit ?? PowerBiLimit;
     }
-
-    private static readonly string[] AuthScopes = ["https://analysis.windows.net/powerbi/api/.default"];
-    private static readonly RetryPolicySettings RetryPolicy = LoadRetryPolicySettings();
-    private static readonly HttpStatusCode[] TransientHttpStatusCodes =
-    [
-        HttpStatusCode.TooManyRequests,
-        HttpStatusCode.BadGateway,
-        HttpStatusCode.ServiceUnavailable,
-        HttpStatusCode.GatewayTimeout
-    ];
-    private static readonly string[] TransientMessageMarkers =
-    [
-        "timeout",
-        "timed out",
-        "temporarily unavailable",
-        "service unavailable",
-        "gateway",
-        "transport-level error",
-        "connection reset",
-        "forcibly closed",
-        "network",
-        "throttl",
-        "rate limit"
-    ];
-    private static readonly Regex TransientStatusCodeRegex =
-        new(@"\b(429|502|503|504)\b", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     // ASP.NET Core's StatusCodes class does not define 499 (it is a non-standard
     // "Client Closed Request" code, originally from nginx), so we declare it here.
@@ -81,6 +69,9 @@ public class Function : IHttpFunction
     private const string SeverityInfo = "INFO";
     private const string SeverityWarning = "WARNING";
     private const string SeverityError = "ERROR";
+
+    // The step that both creates and opens the connection.
+    private const string ConnectionOpen = "connection_open";
 
     // The PBI executeQueries payload uses lowercase property names; accept them case-insensitively.
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
@@ -97,14 +88,13 @@ public class Function : IHttpFunction
         var requestId = Guid.NewGuid().ToString();
         context.Response.Headers["x-request-id"] = requestId;
 
-        Log(SeverityInfo, "XMLA proxy request received.", requestId, "handler_entry");
+        var log = new RequestLog(requestId);
+        log.Write(SeverityInfo, "XMLA proxy request received.", "handler_entry");
 
         // Accept POST method only
         if (!HttpMethods.IsPost(context.Request.Method))
         {
-            Log(SeverityWarning,
-                $"Rejected non-POST method '{context.Request.Method}'.",
-                requestId, "response");
+            log.WriteLast(SeverityWarning, $"Rejected non-POST method '{context.Request.Method}'.", "response");
             context.Response.StatusCode = StatusCodes.Status501NotImplemented;
             return;
         }
@@ -125,35 +115,35 @@ public class Function : IHttpFunction
         // - x-pbi-dataset-name : The name of the semantic model to send the query against
         if (!context.Request.Headers.TryGetValue("x-pbi-tenant-id", out var tenantId))
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid header", detail: "x-pbi-tenant-id header is required");
             return;
         }
 
         if (!context.Request.Headers.TryGetValue("x-pbi-client-id", out var clientId))
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid header", detail: "x-pbi-client-id header is required");
             return;
         }
 
         if (!context.Request.Headers.TryGetValue("x-pbi-client-secret", out var clientSecret))
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid header", detail: "x-pbi-client-secret header is required");
             return;
         }
 
         if (!context.Request.Headers.TryGetValue("x-pbi-xmla-endpoint", out var xmlaEndpoint))
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid header", detail: "x-pbi-xmla-endpoint header is required");
             return;
         }
 
         if (!context.Request.Headers.TryGetValue("x-pbi-dataset-name", out var datasetName))
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid header", detail: "x-pbi-dataset-name header is required");
             return;
         }
@@ -171,7 +161,7 @@ public class Function : IHttpFunction
         // If queries are missing, return a 400 Bad Request response
         if (string.IsNullOrWhiteSpace(bodyRaw))
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid body", detail: "Request body is required");
             return;
         }
@@ -186,14 +176,14 @@ public class Function : IHttpFunction
         }
         catch (JsonException)
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid body", detail: "Request body is not valid JSON");
             return;
         }
 
         if (body?.Queries == null || body.Queries.Count == 0)
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid body", detail: "Request body must contain at least one Query");
             return;
         }
@@ -202,14 +192,13 @@ public class Function : IHttpFunction
         // rejected here rather than slip through and fail (500) when the command is built.
         if (body.Queries.Any(queryItem => string.IsNullOrWhiteSpace(queryItem?.Query)))
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid body", detail: "Each query must contain a non-empty Query");
             return;
         }
 
-        Log(SeverityInfo,
-            $"Request body parsed: {body.Queries.Count} query(ies).",
-            requestId, "body_parse");
+        log.Describe(xmlaEndpoint.ToString(), datasetName.ToString(), body.ImpersonatedUserName, clientSecret.ToString());
+        log.Write(SeverityInfo, $"Request body parsed: {body.Queries.Count} query(ies).", "body_parse");
 
         // Create ADOMD connection.
         // EffectiveUserName is only included when a non-empty impersonatedUserName is provided.
@@ -218,103 +207,23 @@ public class Function : IHttpFunction
         {
             connectionString += $"EffectiveUserName={body.ImpersonatedUserName};";
         }
-        using IXmlaConnection connection = _connectionFactory.Create(connectionString);
+
+        log.StartStep(ConnectionOpen);
+        IXmlaConnection connection;
+        try
+        {
+            connection = _connectionFactory.Create(connectionString, _limit + PowerBiMargin);
+        }
+        catch (Exception ex)
+        {
+            // A fixed text: the settings stay out of the log and of the answer.
+            await WriteFailureAsync(context, log, ex, "The connection could not be created.");
+            return;
+        }
 
         try
         {
-            // Opening the connection to Pbi XMLA endpoint
-            await ExecuteWithRetryAsync(
-                operation: () =>
-                {
-                    connection.Open();
-                    return true;
-                },
-                operationName: "connection open",
-                requestId: requestId,
-                cancellationToken: context.RequestAborted);
-
-            Log(SeverityInfo, "XMLA connection opened.", requestId, "connection_open");
-
-            var allGood = true;
-
-            // Now we process the query one by one.
-            // The result object, will be return in the response body
-            // The format return matches the PowerBI executeQueries response
-            // Refer to https://learn.microsoft.com/en-us/rest/api/power-bi/datasets/execute-queries for more information
-            var results = new List<object>();
-            for (var queryIndex = 0; queryIndex < body.Queries.Count; queryIndex++)
-            {
-                var queryItem = body.Queries[queryIndex];
-                var operationName = $"query execution ({queryIndex + 1}/{body.Queries.Count})";
-                using var command = connection.CreateCommand(queryItem.Query);
-                try
-                {
-                    using var reader = await ExecuteWithRetryAsync(
-                        operation: () => command.ExecuteReader(),
-                        operationName: operationName,
-                        requestId: requestId,
-                        cancellationToken: context.RequestAborted);
-                    var rows = new List<Dictionary<string, object>>();
-
-                    while (reader.Read())
-                    {
-                        var row = new Dictionary<string, object>();
-                        for (int i = 0; i < reader.FieldCount; i++)
-                        {
-                            row[reader.GetName(i)] = reader.GetValue(i);
-                        }
-                        rows.Add(row);
-                    }
-
-                    results.Add(new
-                    {
-                        tables = new[]
-                        {
-                            new { rows }
-                        }
-                    });
-
-                    Log(SeverityInfo,
-                        $"Query {queryIndex + 1}/{body.Queries.Count} executed: {rows.Count} row(s).",
-                        requestId, "query_execution", operationName: operationName);
-                }
-                catch (XmlaModelQueryException ex)
-                {
-                    allGood = false;
-                    results.Add(new
-                    {
-                        error = new
-                        {
-                            code = "ModelQueryExecutionError",
-                            message = ex.Message
-                        }
-                    });
-                    Log(SeverityWarning,
-                        $"Query {queryIndex + 1}/{body.Queries.Count} returned a model error.",
-                        requestId, "query_execution", operationName: operationName,
-                        exceptionType: ex.GetType().FullName, exceptionMessage: GetShortExceptionMessage(ex));
-                }
-                catch (XmlaException ex)
-                {
-                    allGood = false;
-                    results.Add(new
-                    {
-                        error = new
-                        {
-                            code = "AdomdException",
-                            message = ex.Message
-                        }
-                    });
-                    Log(SeverityWarning,
-                        $"Query {queryIndex + 1}/{body.Queries.Count} failed with an ADOMD error.",
-                        requestId, "query_execution", operationName: operationName,
-                        exceptionType: ex.GetType().FullName, exceptionMessage: GetShortExceptionMessage(ex));
-                }
-            }
-
-            // Closing the connection to Pbi XMLA endpoint
-            connection.Close();
-            Log(SeverityInfo, "XMLA connection closed.", requestId, "connection_close");
+            var (results, allGood) = await QueryWithinLimitAsync(connection, body.Queries, log, context.RequestAborted);
 
             // The powerbi executeQueries response return 200 OK only if all queries are sucessful
             // If any query fails, the response is 400 Bad Request
@@ -327,196 +236,223 @@ public class Function : IHttpFunction
                 results
             };
             await context.Response.WriteAsync(JsonSerializer.Serialize(response));
-            Log(SeverityInfo,
-                $"Response sent with status {context.Response.StatusCode}.",
-                requestId, "response");
-            return;
+            log.WriteLast(SeverityInfo, $"Response sent with status {context.Response.StatusCode}.", "response");
         }
         catch (Exception ex)
         {
-            var callerAborted = context.RequestAborted.IsCancellationRequested;
-            var statusCode = ClassifyTopLevelStatusCode(ex, callerAborted);
-            context.Response.StatusCode = statusCode;
+            await WriteFailureAsync(context, log, ex, log.MessageOf(ex));
+        }
+    }
 
-            if (statusCode == Status499ClientClosedRequest)
+    private static async Task WriteFailureAsync(HttpContext context, RequestLog log, Exception ex, string detail)
+    {
+        var statusCode = ClassifyTopLevelStatusCode(ex, context.RequestAborted.IsCancellationRequested);
+        context.Response.StatusCode = statusCode;
+
+        if (statusCode == Status499ClientClosedRequest)
+        {
+            // The caller disconnected before we finished. Setting the status code is
+            // sufficient: no body is written, so there is nothing here that can fail.
+            log.EndStep(SeverityInfo, "The step did not finish.", ex, detail);
+            log.WriteLast(SeverityInfo, "Caller closed the request before completion.", "error", ex, detail);
+            return;
+        }
+
+        log.EndStep(SeverityWarning, "The step failed.", ex, detail);
+        log.WriteLast(SeverityError, "An unhandled error occurred while processing the request.", "error", ex, detail);
+
+        var errorResponse = new
+        {
+            error = "An unhandled error occurred",
+            detail = $"{detail}",
+            requestId = log.RequestId,
+            exceptionType = ex.GetType().FullName
+        };
+        try
+        {
+            await context.Response.WriteAsync(JsonSerializer.Serialize(errorResponse));
+        }
+        catch
+        {
+            // Intentionally ignored: the client may have disconnected mid-write.
+        }
+    }
+
+    /// <summary>
+    /// Runs the whole conversation with Power BI and waits for it until the limit passes or the caller leaves. No setting
+    /// of the client ends every hang, so a call that hangs is left behind and the request answers without it.
+    /// </summary>
+    private async Task<(List<object> Results, bool AllGood)> QueryWithinLimitAsync(
+        IXmlaConnection connection, List<QueryItem> queries, RequestLog log, CancellationToken callerLeft)
+    {
+        callerLeft.ThrowIfCancellationRequested();
+        var givenUp = new CancellationTokenSource();
+        var answered = new TaskCompletionSource<(List<object> Results, bool AllGood)>();
+        var work = RunOnItsOwnThread(() => Query(connection, queries, log, answered, givenUp.Token));
+        try
+        {
+            return await work.WaitAsync(_limit, callerLeft);
+        }
+        catch (TimeoutException ex) when (answered.Task.IsCompleted)
+        {
+            // Only the close hangs: the answer is whole.
+            GiveUp();
+            log.EndStep(SeverityWarning, "The XMLA connection did not close.", ex, log.MessageOf(ex));
+            return await answered.Task;
+        }
+        catch when (!work.IsCompleted)
+        {
+            GiveUp();
+            throw;
+        }
+
+        void GiveUp()
+        {
+            givenUp.Cancel();
+            // Ends a call that waits for an answer. It can hang or fail as well, so nothing waits for it.
+            _ = RunOnItsOwnThread(() => TryDispose(connection));
+        }
+    }
+
+    // Not a thread of the pool: calls that hang there would delay the timer that has to answer.
+    private static Task<T> RunOnItsOwnThread<T>(Func<T> work)
+        => Task.Factory.StartNew(work, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    private static bool TryDispose(IXmlaConnection connection)
+    {
+        try
+        {
+            connection.Dispose();
+            return true;
+        }
+        catch
+        {
+            // The client throws when this ends an unanswered request. The answer never depends on it.
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Opens the connection, runs the queries, closes it and disposes of it. The answer is in <paramref name="answered"/>
+    /// before the close, which cannot change it. Once given up on, it sends nothing more and logs nothing more.
+    /// </summary>
+    private static (List<object> Results, bool AllGood) Query(
+        IXmlaConnection connection, List<QueryItem> queries, RequestLog log,
+        TaskCompletionSource<(List<object> Results, bool AllGood)> answered, CancellationToken givenUp)
+    {
+        try
+        {
+            // Opening the connection to Pbi XMLA endpoint
+            connection.Open();
+            givenUp.ThrowIfCancellationRequested();
+
+            log.EndStep(SeverityInfo, "XMLA connection opened.");
+
+            var allGood = true;
+
+            // Now we process the query one by one.
+            // The result object, will be return in the response body
+            // The format return matches the PowerBI executeQueries response
+            // Refer to https://learn.microsoft.com/en-us/rest/api/power-bi/datasets/execute-queries for more information
+            var results = new List<object>();
+            for (var queryIndex = 0; queryIndex < queries.Count; queryIndex++)
             {
-                // The caller disconnected before we finished. Setting the status code is
-                // sufficient: no body is written, so there is nothing here that can fail.
-                Log(SeverityInfo,
-                    "Caller closed the request before completion.",
-                    requestId, "error",
-                    exceptionType: ex.GetType().FullName, exceptionMessage: GetShortExceptionMessage(ex));
-                return;
+                var queryItem = queries[queryIndex];
+                var operationName = $"query execution ({queryIndex + 1}/{queries.Count})";
+                log.StartStep("query_execution", operationName, queryIndex + 1);
+                using var command = connection.CreateCommand(queryItem.Query);
+                try
+                {
+                    using var reader = command.ExecuteReader();
+                    var rows = new List<Dictionary<string, object>>();
+
+                    while (reader.Read())
+                    {
+                        var row = new Dictionary<string, object>();
+                        for (int i = 0; i < reader.FieldCount; i++)
+                        {
+                            row[reader.GetName(i)] = reader.GetValue(i);
+                        }
+                        rows.Add(row);
+                    }
+
+                    givenUp.ThrowIfCancellationRequested();
+                    results.Add(new
+                    {
+                        tables = new[]
+                        {
+                            new { rows }
+                        }
+                    });
+
+                    log.EndStep(SeverityInfo, $"Query {queryIndex + 1}/{queries.Count} executed: {rows.Count} row(s).");
+                }
+                catch (XmlaModelQueryException ex)
+                {
+                    givenUp.ThrowIfCancellationRequested();
+                    allGood = false;
+                    results.Add(new
+                    {
+                        error = new
+                        {
+                            code = "ModelQueryExecutionError",
+                            message = log.MessageOf(ex)
+                        }
+                    });
+                    log.EndStep(
+                        SeverityWarning, $"Query {queryIndex + 1}/{queries.Count} returned a model error.", ex, log.MessageOf(ex));
+                }
+                catch (XmlaException ex) when (ex is not XmlaConnectionException)
+                {
+                    givenUp.ThrowIfCancellationRequested();
+                    allGood = false;
+                    results.Add(new
+                    {
+                        error = new
+                        {
+                            code = "AdomdException",
+                            message = log.MessageOf(ex)
+                        }
+                    });
+                    log.EndStep(
+                        SeverityWarning, $"Query {queryIndex + 1}/{queries.Count} failed with an ADOMD error.", ex, log.MessageOf(ex));
+                }
             }
 
-            Log(SeverityError,
-                "An unhandled error occurred while processing the request.",
-                requestId, "error",
-                exceptionType: ex.GetType().FullName, exceptionMessage: GetShortExceptionMessage(ex));
-
-            var errorResponse = new
-            {
-                error = "An unhandled error occurred",
-                detail = $"{ex.Message}",
-                requestId,
-                exceptionType = ex.GetType().FullName
-            };
+            // Closing the connection to Pbi XMLA endpoint
+            log.StartStep("connection_close");
+            answered.SetResult((results, allGood));
             try
             {
-                await context.Response.WriteAsync(JsonSerializer.Serialize(errorResponse));
+                connection.Close();
+                givenUp.ThrowIfCancellationRequested();
+                log.EndStep(SeverityInfo, "XMLA connection closed.");
             }
-            catch
+            catch (Exception ex)
             {
-                // Intentionally ignored: the client may have disconnected mid-write.
+                givenUp.ThrowIfCancellationRequested();
+                log.EndStep(SeverityWarning, "The XMLA connection did not close.", ex, log.MessageOf(ex));
             }
-            return;
+
+            return (results, allGood);
         }
         finally
         {
-            connection.Close();
+            TryDispose(connection);
         }
     }
 
     private static async Task WriteValidationFailureAsync(
-        HttpContext context, string requestId, string error, string detail)
+        HttpContext context, RequestLog log, string error, string detail)
     {
-        Log(SeverityWarning, $"{error}: {detail}", requestId, "body_parse");
+        log.WriteLast(SeverityWarning, $"{error}: {detail}", "body_parse");
         var errorResponse = new { error, detail };
         await context.Response.WriteAsync(JsonSerializer.Serialize(errorResponse));
     }
 
-    private static RetryPolicySettings LoadRetryPolicySettings()
-    {
-        const int defaultMaxAttempts = 4;
-        var defaultBackoffDelays = new[]
-        {
-            TimeSpan.FromSeconds(5),
-            TimeSpan.FromSeconds(10),
-            TimeSpan.FromSeconds(30)
-        };
-
-        var maxAttempts = defaultMaxAttempts;
-        var maxAttemptsRaw = Environment.GetEnvironmentVariable("PBI_XMLA_RETRY_MAX_ATTEMPTS");
-        if (int.TryParse(maxAttemptsRaw, out var parsedMaxAttempts) && parsedMaxAttempts > 0)
-        {
-            maxAttempts = parsedMaxAttempts;
-        }
-
-        var backoffDelays = defaultBackoffDelays;
-        var delaysRaw = Environment.GetEnvironmentVariable("PBI_XMLA_RETRY_BACKOFF_SECONDS");
-        if (!string.IsNullOrWhiteSpace(delaysRaw))
-        {
-            var parsedDelays = delaysRaw
-                .Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-                .Select(value => int.TryParse(value, out var seconds) ? seconds : -1)
-                .Where(seconds => seconds > 0)
-                .Select(seconds => TimeSpan.FromSeconds(seconds))
-                .ToArray();
-
-            if (parsedDelays.Length > 0)
-            {
-                backoffDelays = parsedDelays;
-            }
-        }
-
-        return new RetryPolicySettings(maxAttempts, backoffDelays);
-    }
-
-    private static async Task<T> ExecuteWithRetryAsync<T>(
-        Func<T> operation,
-        string operationName,
-        string requestId,
-        CancellationToken cancellationToken)
-    {
-        for (var attempt = 1; attempt <= RetryPolicy.MaxAttempts; attempt++)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            try
-            {
-                var result = operation();
-                if (attempt > 1)
-                {
-                    Log(SeverityInfo,
-                        $"{operationName} succeeded on attempt {attempt}/{RetryPolicy.MaxAttempts}.",
-                        requestId, "retry", operationName: operationName,
-                        attempt: attempt, maxAttempts: RetryPolicy.MaxAttempts);
-                }
-                return result;
-            }
-            catch (Exception ex) when (IsTransientFailure(ex, cancellationToken) && attempt < RetryPolicy.MaxAttempts)
-            {
-                var delay = GetRetryDelay(attempt);
-                Log(SeverityWarning,
-                    $"{operationName} attempt {attempt}/{RetryPolicy.MaxAttempts} failed; retrying in {delay.TotalSeconds:F1}s.",
-                    requestId, "retry", operationName: operationName,
-                    attempt: attempt, maxAttempts: RetryPolicy.MaxAttempts,
-                    exceptionType: ex.GetType().FullName, exceptionMessage: GetShortExceptionMessage(ex));
-                await Task.Delay(delay, cancellationToken);
-            }
-            catch (Exception ex) when (IsTransientFailure(ex, cancellationToken))
-            {
-                Log(SeverityError,
-                    $"{operationName} attempt {attempt}/{RetryPolicy.MaxAttempts} failed; retry policy exhausted.",
-                    requestId, "retry", operationName: operationName,
-                    attempt: attempt, maxAttempts: RetryPolicy.MaxAttempts,
-                    exceptionType: ex.GetType().FullName, exceptionMessage: GetShortExceptionMessage(ex));
-                throw;
-            }
-        }
-
-        throw new InvalidOperationException("Retry policy exhausted unexpectedly.");
-    }
-
-    private static TimeSpan GetRetryDelay(int failedAttempt)
-    {
-        var delayIndex = Math.Min(failedAttempt - 1, RetryPolicy.BackoffDelays.Length - 1);
-        var baseDelay = RetryPolicy.BackoffDelays[delayIndex];
-        var jitterMilliseconds = Random.Shared.Next(100, 751);
-        return baseDelay + TimeSpan.FromMilliseconds(jitterMilliseconds);
-    }
-
-    private static bool IsTransientFailure(Exception ex, CancellationToken cancellationToken)
-    {
-        // A cancellation is transient only when it did NOT originate from the caller.
-        // A dependency-side XMLA cancel ("A task was canceled") while the caller is still
-        // connected should be retried; a caller-aborted request should not.
-        if (ex is OperationCanceledException)
-        {
-            return !cancellationToken.IsCancellationRequested;
-        }
-
-        if (TryGetExceptionInChain<TimeoutException>(ex, out _))
-        {
-            return true;
-        }
-
-        if (TryGetExceptionInChain<System.Net.Sockets.SocketException>(ex, out _))
-        {
-            return true;
-        }
-
-        if (TryGetExceptionInChain<IOException>(ex, out _))
-        {
-            return true;
-        }
-
-        if (TryGetExceptionInChain<System.Net.Http.HttpRequestException>(ex, out var httpRequestException)
-            && httpRequestException.StatusCode.HasValue
-            && TransientHttpStatusCodes.Contains(httpRequestException.StatusCode.Value))
-        {
-            return true;
-        }
-
-        var message = GetShortExceptionMessage(ex).ToLowerInvariant();
-        return TransientMessageMarkers.Any(marker => message.Contains(marker))
-            || TransientStatusCodeRegex.IsMatch(message);
-    }
-
     /// <summary>
     /// Maps a top-level (unhandled) exception to an HTTP status code. Ordered, first match
-    /// wins, and TYPE-DRIVEN only — message markers and the transient status-code regex are
-    /// deliberately NOT consulted here (they belong to the retry decision, not status mapping).
+    /// wins, and TYPE-DRIVEN only: the text of a message never decides a status.
     /// </summary>
     private static int ClassifyTopLevelStatusCode(Exception ex, bool callerAborted)
     {
@@ -547,49 +483,6 @@ public class Function : IHttpFunction
         return StatusCodes.Status500InternalServerError;
     }
 
-    /// <summary>
-    /// Writes a single-line JSON log entry to stdout for Cloud Logging. The "severity" and
-    /// "message" fields are promoted by Cloud Logging. Message/exception text is stripped of
-    /// CR/LF so each entry stays on one line. The connection string, secrets and raw headers
-    /// are never passed in by callers and must never be logged.
-    /// </summary>
-    private static void Log(
-        string severity,
-        string message,
-        string requestId,
-        string phase,
-        string operationName = null,
-        int? attempt = null,
-        int? maxAttempts = null,
-        string exceptionType = null,
-        string exceptionMessage = null)
-    {
-        var entry = new Dictionary<string, object>
-        {
-            ["severity"] = severity,
-            ["message"] = StripNewlines(message),
-            ["requestId"] = requestId,
-            ["phase"] = phase
-        };
-
-        if (operationName != null) entry["operationName"] = operationName;
-        if (attempt.HasValue) entry["attempt"] = attempt.Value;
-        if (maxAttempts.HasValue) entry["maxAttempts"] = maxAttempts.Value;
-        if (exceptionType != null) entry["exceptionType"] = exceptionType;
-        if (exceptionMessage != null) entry["exceptionMessage"] = StripNewlines(exceptionMessage);
-
-        Console.WriteLine(JsonSerializer.Serialize(entry));
-    }
-
-    private static string StripNewlines(string value)
-        => value?.Replace("\r", " ").Replace("\n", " ");
-
-    private static string GetShortExceptionMessage(Exception ex)
-    {
-        var message = ex.Message ?? ex.GetType().Name;
-        return message.Length <= 220 ? message : $"{message[..220]}...";
-    }
-
     private static bool TryGetExceptionInChain<TException>(Exception ex, out TException matchingException)
         where TException : Exception
     {
@@ -609,16 +502,123 @@ public class Function : IHttpFunction
         return false;
     }
 
-    private sealed class RetryPolicySettings
+    /// <summary>
+    /// The log of one request: single-line JSON entries on stdout, for Cloud Logging, which promotes "severity" and
+    /// "message". The connection string, the secret and the raw headers are never logged.
+    /// </summary>
+    private sealed class RequestLog
     {
-        public RetryPolicySettings(int maxAttempts, TimeSpan[] backoffDelays)
+        private const string Withheld = "The message is withheld.";
+        private const int MaxLength = 1000; // Power BI puts the identifier its support asks for at the end of a message.
+
+        // An address, plain or URL-encoded, up to what cannot be in one. The text is not ours, so it never backtracks.
+        private static readonly Regex Address = new(
+            @"[^\s<>""(),;:=\[\]{}|\\/&?]*(?:@|%40)[^\s<>""(),;:=\[\]{}|\\/&?]*",
+            RegexOptions.NonBacktracking | RegexOptions.CultureInvariant);
+
+        private readonly Stopwatch _time = Stopwatch.StartNew();
+        private readonly Dictionary<string, object> _common = new();
+        private string _user;
+        private string _secret;
+        private Step _step;
+
+        public RequestLog(string requestId)
         {
-            MaxAttempts = maxAttempts;
-            BackoffDelays = backoffDelays.Length > 0 ? backoffDelays : [TimeSpan.FromSeconds(5)];
+            RequestId = requestId;
+            _common["requestId"] = requestId;
         }
 
-        public int MaxAttempts { get; }
+        private sealed record Step(string Phase, string OperationName, int? QueryNumber, Stopwatch Time);
 
-        public TimeSpan[] BackoffDelays { get; }
+        public string RequestId { get; }
+
+        /// <summary>Says on every later line what the request is about.</summary>
+        public void Describe(string endpoint, string dataset, string user, string secret)
+        {
+            _user = user?.Trim();
+            _secret = secret;
+            var workspace = Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
+                ? Uri.UnescapeDataString(uri.Segments.LastOrDefault("").Trim('/'))
+                : "";
+            if (workspace != "")
+            {
+                _common["workspace"] = Clean(workspace);
+            }
+
+            _common["dataset"] = Clean(dataset);
+            if (!string.IsNullOrEmpty(_user))
+            {
+                // Keyed, because a plain hash of an address is found by hashing a list of addresses.
+                var hash = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(_user.ToLowerInvariant()));
+                _common["accountCode"] = Convert.ToHexString(hash)[..12].ToLowerInvariant();
+            }
+        }
+
+        public void StartStep(string phase, string operationName = null, int? queryNumber = null)
+            => _step = new Step(phase, operationName, queryNumber, Stopwatch.StartNew());
+
+        /// <summary>Writes the line of the step under way, if there is one.</summary>
+        public void EndStep(string severity, string message, Exception ex = null, string exceptionMessage = null)
+        {
+            var step = Interlocked.Exchange(ref _step, null);
+            if (step != null)
+            {
+                Write(severity, message, step.Phase, step.Time, step.OperationName, step.QueryNumber, ex, exceptionMessage);
+            }
+        }
+
+        /// <summary>Writes the request's last line, with the time all of it took.</summary>
+        public void WriteLast(string severity, string message, string phase, Exception ex = null, string exceptionMessage = null)
+            => Write(severity, message, phase, _time, ex: ex, exceptionMessage: exceptionMessage);
+
+        public void Write(
+            string severity, string message, string phase, Stopwatch time = null, string operationName = null,
+            int? queryNumber = null, Exception ex = null, string exceptionMessage = null)
+        {
+            var entry = new Dictionary<string, object> { ["severity"] = severity, ["message"] = Clean(message) };
+            foreach (var (field, value) in _common) entry[field] = value;
+            entry["phase"] = phase;
+            if (operationName != null) entry["operationName"] = operationName;
+            if (queryNumber != null) entry["queryNumber"] = queryNumber;
+            if (time != null) entry["durationMs"] = time.ElapsedMilliseconds;
+            if (ex != null)
+            {
+                entry["exceptionType"] = ex.GetType().FullName;
+                entry["exceptionMessage"] = Clean(exceptionMessage ?? ex.GetType().Name);
+            }
+
+            Console.WriteLine(JsonSerializer.Serialize(entry));
+        }
+
+        /// <summary>
+        /// The exception's message, for the log and the caller. A fixed text when it holds the secret, or when it is about
+        /// the connection's settings: an <see cref="ArgumentException"/> while the connection opens.
+        /// </summary>
+        public string MessageOf(Exception ex)
+            => HoldsSecret(ex.Message) || (ex is ArgumentException && _step?.Phase == ConnectionOpen) ? Withheld : ex.Message;
+
+        private bool HoldsSecret(string text)
+            => !string.IsNullOrEmpty(_secret) && text != null
+                && (text.Contains(_secret, StringComparison.Ordinal)
+                    || text.Contains(Uri.EscapeDataString(_secret), StringComparison.OrdinalIgnoreCase));
+
+        // Addresses go before the cut, which could leave half of one.
+        private string Clean(string text)
+        {
+            if (HoldsSecret(text))
+            {
+                return Withheld;
+            }
+
+            if (!string.IsNullOrEmpty(_user))
+            {
+                text = text.Replace(_user, "[email]", StringComparison.OrdinalIgnoreCase)
+                    .Replace(Uri.EscapeDataString(_user), "[email]", StringComparison.OrdinalIgnoreCase);
+            }
+
+            text = Address.Replace(text, "[email]");
+            text = text.Length <= MaxLength ? text : $"{text[..MaxLength]}...";
+            return text.Replace("\r", " ").Replace("\n", " ");
+        }
     }
 }

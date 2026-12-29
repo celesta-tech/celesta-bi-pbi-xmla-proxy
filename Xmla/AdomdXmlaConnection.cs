@@ -6,15 +6,15 @@ namespace Celesta.Bi.Pbi.XmlaProxy.Xmla;
 /// <summary>Production factory: creates connections backed by the real ADOMD client.</summary>
 internal sealed class AdomdXmlaConnectionFactory : IXmlaConnectionFactory
 {
-    public IXmlaConnection Create(string connectionString)
-        => new AdomdXmlaConnection(new AdomdConnection(connectionString));
+    public IXmlaConnection Create(string connectionString, TimeSpan timeout)
+        => new AdomdXmlaConnection(new AdomdConnection($"{connectionString}Timeout={(int)timeout.TotalSeconds};"));
 }
 
 /// <summary>
 /// Adapts <see cref="AdomdConnection"/> to <see cref="IXmlaConnection"/>. ADOMD exceptions are
 /// translated to <see cref="XmlaException"/> (preserving the original as the inner exception);
 /// non-ADOMD exceptions (timeouts, sockets, IO, HTTP) are left to propagate untouched so the
-/// retry and status-classification logic can inspect them in the chain.
+/// status classification can inspect them in the chain.
 /// </summary>
 internal sealed class AdomdXmlaConnection : IXmlaConnection
 {
@@ -54,6 +54,10 @@ internal sealed class AdomdXmlaCommand : IXmlaCommand
         {
             return new AdomdXmlaDataReader(_command.ExecuteReader());
         }
+        catch (AdomdConnectionException ex)
+        {
+            throw new XmlaConnectionException(ex.Message, ex);
+        }
         catch (AdomdErrorResponseException ex)
         {
             throw new XmlaModelQueryException(ex.Message, ex);
@@ -78,6 +82,10 @@ internal sealed class AdomdXmlaDataReader : IXmlaDataReader
         try
         {
             return _reader.Read();
+        }
+        catch (AdomdConnectionException ex)
+        {
+            throw new XmlaConnectionException(ex.Message, ex);
         }
         catch (AdomdErrorResponseException ex)
         {

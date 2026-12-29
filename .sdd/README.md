@@ -71,7 +71,7 @@ Documentation belongs to its audience, not to this directory. What each audience
 | Audience | Where |
 |---|---|
 | Developer | [CLAUDE.md](../CLAUDE.md), [the rules](rules/), the XML comments in the code |
-| Caller or operator | [README.md](../README.md): the HTTP contract, the status codes, the log fields, the retry variables, the release |
+| Caller or operator | [README.md](../README.md): the HTTP contract, the status codes, the log fields, the release |
 
 ---
 

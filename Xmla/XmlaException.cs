@@ -16,6 +16,18 @@ internal class XmlaException : Exception
 }
 
 /// <summary>
+/// The connection broke while a query ran or its answer was read (translated from AdomdConnectionException). It fails
+/// the request, because the same query may succeed on another connection.
+/// </summary>
+internal sealed class XmlaConnectionException : XmlaException
+{
+    public XmlaConnectionException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
+
+/// <summary>
 /// A query that the model rejected (translated from AdomdErrorResponseException). Maps to the
 /// PBI-compatible per-query error with code "ModelQueryExecutionError".
 /// </summary>

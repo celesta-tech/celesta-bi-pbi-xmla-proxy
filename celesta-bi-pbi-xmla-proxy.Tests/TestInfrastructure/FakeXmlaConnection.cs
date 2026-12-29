@@ -10,19 +10,27 @@ namespace Celesta.Bi.Pbi.XmlaProxy.Tests.TestInfrastructure;
 /// black-box through HandleAsync without a live endpoint. Behavior is supplied via delegates:
 /// <paramref name="onOpen"/> receives the 1-based attempt number and returns an exception to
 /// throw (or null to succeed); <paramref name="onExecuteReader"/> returns an exception to throw
-/// from ExecuteReader (or null to return a reader over <paramref name="rows"/>).
+/// from ExecuteReader (or null to return a reader over <paramref name="rows"/>);
+/// <paramref name="onClose"/> and <paramref name="onDispose"/> run when the connection is closed and disposed.
+/// Each may block, to stand for a hang.
 /// </summary>
 internal sealed class FakeXmlaConnection : IXmlaConnection
 {
     private readonly Func<int, Exception?> _onOpen;
     private readonly Func<Exception?> _onExecuteReader;
     private readonly IReadOnlyList<IReadOnlyDictionary<string, object>> _rows;
+    private readonly Action _onClose;
+    private readonly Action _onDispose;
 
     public FakeXmlaConnection(
         Func<int, Exception?>? onOpen = null,
         Func<Exception?>? onExecuteReader = null,
-        IReadOnlyList<IReadOnlyDictionary<string, object>>? rows = null)
+        IReadOnlyList<IReadOnlyDictionary<string, object>>? rows = null,
+        Action? onClose = null,
+        Action? onDispose = null)
     {
+        _onClose = onClose ?? (() => { });
+        _onDispose = onDispose ?? (() => { });
         _onOpen = onOpen ?? (_ => null);
         _onExecuteReader = onExecuteReader ?? (() => null);
         _rows = rows ?? new[] { new Dictionary<string, object> { ["Value"] = 1 } };
@@ -46,7 +54,11 @@ internal sealed class FakeXmlaConnection : IXmlaConnection
         }
     }
 
-    public void Close() => CloseCalls++;
+    public void Close()
+    {
+        CloseCalls++;
+        _onClose();
+    }
 
     public IXmlaCommand CreateCommand(string query)
     {
@@ -54,7 +66,11 @@ internal sealed class FakeXmlaConnection : IXmlaConnection
         return new FakeXmlaCommand(_onExecuteReader, _rows);
     }
 
-    public void Dispose() => Disposed = true;
+    public void Dispose()
+    {
+        Disposed = true;
+        _onDispose();
+    }
 
     /// <summary>Wraps this connection in a factory for injection into the function.</summary>
     public FakeXmlaConnectionFactory AsFactory() => new(this);
@@ -70,7 +86,7 @@ internal sealed class FakeXmlaConnectionFactory : IXmlaConnectionFactory
 
     public string? ConnectionString { get; private set; }
 
-    public IXmlaConnection Create(string connectionString)
+    public IXmlaConnection Create(string connectionString, TimeSpan timeout)
     {
         CreateCalls++;
         ConnectionString = connectionString;

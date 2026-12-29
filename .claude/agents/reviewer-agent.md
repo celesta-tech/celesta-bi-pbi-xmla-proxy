@@ -36,7 +36,7 @@ reject it. Put these questions to every part of the change:
 - **Merge method.** The description says Squash and merge.
 - **Code style.** `tests` is green. Read each suppression the change adds: it names its rule, and its reason holds.
 - **Tests.** Each name says a behaviour. Break that behaviour in your head: the test would fail. It runs offline, and it
-  covers both sides of the rule, such as the failure that is retried and the one that is not.
+  covers both sides of the rule, such as the failure that is a `502` and the one that is a `400`.
 
 **Call out every change to a gate**, whether or not something is wrong with it: a workflow, a check script, the push
 hook, the coverage minimum, `.claude/settings.json`, a loosened or deleted test, [the

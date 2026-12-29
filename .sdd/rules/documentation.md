@@ -24,7 +24,7 @@ every changed file, check in this order:
 
 1. Its own XML comments, and those of the interface it implements.
 2. [README.md](../../README.md), section by section: the required headers, the request body, the response, the status
-   codes, the log fields and phases, the retry variables, the release and the runtime contract.
+   codes, the log fields and phases, the release and the runtime contract.
 3. [The .NET rule](dotnet.md), when the way tests run, the coverage gate or the release changed.
 4. [The gates](gates.md), when a check, a hook, the settings file or a GitHub setting changed.
 5. [Project structure](project-structure.md), when a file or folder at the root was added, or the zip changed.
@@ -44,7 +44,7 @@ Each document targets exactly one audience, and links to the others rather than 
 |---|---|---|
 | **Developer** | `CLAUDE.md`, the rules, the comments in the code | How to work here, how to test, and the traps that are not visible from the code |
 | **Caller** | `README.md` | The HTTP contract: what to send, what comes back, and what each status means |
-| **Operator** | `README.md` | What the function logs, how the retries are tuned, how a version is released |
+| **Operator** | `README.md` | What the function logs, how a version is released |
 
 ### The comments in the code
 
@@ -98,9 +98,9 @@ callout is about, and does not double as the first half of a sentence the body f
 
 ```markdown
 > [!NOTE]
-> **The last delay repeats**
+> **The time limit covers every query**
 >
-> When there are more attempts than delays, the last delay is used again.
+> Several queries in one request share the same limit.
 ```
 
 ### Links

@@ -1,17 +1,40 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using System;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Celesta.Bi.Pbi.XmlaProxy.Tests.TestInfrastructure;
 
+/// <summary>What the stand-in does in place of answering normally.</summary>
+public enum Trouble
+{
+    None,
+    NoAnswerToOpen,
+    NoAnswerToQuery,
+    NoAnswerAfterRow,
+    NoAnswerToClose,
+    ResetOnQuery,
+    ResetAfterRow,
+    UnauthorizedOnQuery,
+    ThrottledOnQuery,
+    UnavailableOnQuery,
+}
+
 /// <summary>
 /// A server on the loopback address that answers the real ADOMD client with fixed XMLA, so the adapter
 /// is tested offline. It answers what the client asks to open a session, and <paramref name="queryAnswer"/>
-/// to every query. The shapes come from the XMLA specification, not from a recorded Power BI session.
+/// to every query, unless <paramref name="trouble"/> says otherwise. The shapes come from the XMLA
+/// specification, not from a recorded Power BI session.
 /// </summary>
 internal sealed class XmlaStandIn : IDisposable
 {
@@ -23,19 +46,31 @@ internal sealed class XmlaStandIn : IDisposable
 
     private const string Xmla = "urn:schemas-microsoft-com:xml-analysis";
 
-    private readonly HttpListener _listener = new();
+    private readonly WebApplication _server;
     private readonly string _queryAnswer;
+    private readonly Trouble _trouble;
+    private readonly TaskCompletionSource _dropped = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public XmlaStandIn(string queryAnswer)
+    public XmlaStandIn(string queryAnswer, Trouble trouble = Trouble.None)
     {
         _queryAnswer = queryAnswer;
-        Endpoint = $"http://127.0.0.1:{FreePort()}/";
-        _listener.Prefixes.Add(Endpoint);
-        _listener.Start();
-        _ = Task.Run(AnswerAsync);
+        _trouble = trouble;
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
+        _server = builder.Build();
+        _server.Run(AnswerAsync);
+        _server.StartAsync().GetAwaiter().GetResult();
+        Endpoint = $"{_server.Urls.Single()}/";
     }
 
     public string Endpoint { get; }
+
+    /// <summary>Every query received, as the client sent it.</summary>
+    public ConcurrentQueue<string> Queries { get; } = new();
+
+    /// <summary>Ends when the client drops a connection it was given no answer on.</summary>
+    public Task Dropped => _dropped.Task;
 
     public string ConnectionString => ConnectionStringFor(Endpoint);
 
@@ -52,36 +87,77 @@ internal sealed class XmlaStandIn : IDisposable
         return ((IPEndPoint)probe.LocalEndpoint).Port;
     }
 
-    public void Dispose() => _listener.Close();
+    // Already cancelled, because a normal stop waits for the open requests, and some of these never end.
+    public void Dispose() => _server.StopAsync(new CancellationToken(canceled: true)).GetAwaiter().GetResult();
 
-    private async Task AnswerAsync()
+    private async Task AnswerAsync(HttpContext request)
     {
-        while (_listener.IsListening)
+        using var reader = new StreamReader(request.Request.Body);
+        var body = await reader.ReadToEndAsync();
+        var isQuery = body.Contains("EVALUATE");
+        if (isQuery)
         {
-            HttpListenerContext request;
-            try
-            {
-                request = await _listener.GetContextAsync();
-            }
-            catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException)
-            {
-                return; // Disposed.
-            }
-
-            using var reader = new StreamReader(request.Request.InputStream);
-            var body = await reader.ReadToEndAsync();
-            var answer = body switch
-            {
-                _ when body.Contains("<Discover") => Properties(),
-                _ when body.Contains("EVALUATE") => _queryAnswer,
-                _ => Empty(),
-            };
-            var envelope =
-                $"""<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Header><Session xmlns="{Xmla}" SessionId="s1"/></soap:Header><soap:Body>{answer}</soap:Body></soap:Envelope>""";
-            request.Response.ContentType = "text/xml";
-            request.Response.Close(Encoding.UTF8.GetBytes(envelope), willBlock: true);
+            Queries.Enqueue(body);
         }
+
+        switch (_trouble)
+        {
+            case Trouble.NoAnswerToOpen:
+            case Trouble.NoAnswerToQuery when isQuery:
+            case Trouble.NoAnswerToClose when body.Contains("<EndSession"):
+                await HoldAsync(request);
+                return;
+            case Trouble.NoAnswerAfterRow when isQuery:
+                await SendOneRowAsync(request);
+                await HoldAsync(request);
+                return;
+            case Trouble.ResetOnQuery when isQuery:
+                request.Abort();
+                return;
+            case Trouble.ResetAfterRow when isQuery:
+                await SendOneRowAsync(request);
+                request.Abort();
+                return;
+            case Trouble.UnauthorizedOnQuery when isQuery:
+                request.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return;
+            case Trouble.ThrottledOnQuery when isQuery:
+                request.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                return;
+            case Trouble.UnavailableOnQuery when isQuery:
+                request.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                return;
+        }
+
+        var answer = body switch
+        {
+            _ when body.Contains("<Discover") => Properties(),
+            _ when isQuery => _queryAnswer,
+            _ => Empty(),
+        };
+        var bytes = Encoding.UTF8.GetBytes(Envelope(answer));
+        request.Response.ContentType = "text/xml";
+        request.Response.ContentLength = bytes.Length;
+        await request.Response.Body.WriteAsync(bytes);
     }
+
+    private async Task HoldAsync(HttpContext request)
+    {
+        await Task.Delay(Timeout.Infinite, request.RequestAborted).ContinueWith(_ => { }, TaskScheduler.Default);
+        _dropped.TrySetResult();
+    }
+
+    private static async Task SendOneRowAsync(HttpContext request)
+    {
+        const string row = "<row><A>1</A></row>";
+        var whole = Envelope(Rows(row));
+        request.Response.ContentType = "text/xml";
+        await request.Response.WriteAsync(whole[..(whole.IndexOf(row, StringComparison.Ordinal) + row.Length)]);
+        await request.Response.Body.FlushAsync();
+    }
+
+    private static string Envelope(string answer)
+        => $"""<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Header><Session xmlns="{Xmla}" SessionId="s1"/></soap:Header><soap:Body>{answer}</soap:Body></soap:Envelope>""";
 
     private static string Empty()
         => $"""<ExecuteResponse xmlns="{Xmla}"><return><root xmlns="{Xmla}:empty"/></return></ExecuteResponse>""";

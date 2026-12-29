@@ -79,13 +79,13 @@ public class DiagnosticsTests
     }
 
     [Theory]
-    [InlineData(220, "")]
-    [InlineData(221, "...")]
-    public async Task Exception_message_is_cut_at_220_characters_in_the_log(int length, string ending)
+    [InlineData(1000, "")]
+    [InlineData(1001, "...")]
+    public async Task Exception_message_is_cut_at_1000_characters_in_the_log(int length, string ending)
     {
         var output = await LogWhenOpen(_ => throw new InvalidOperationException(new string('a', length)));
 
-        output.Should().Contain($"\"exceptionMessage\":\"{new string('a', 220)}{ending}\"");
+        output.Should().Contain($"\"exceptionMessage\":\"{new string('a', 1000)}{ending}\"");
     }
 
     [Fact]

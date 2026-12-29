@@ -5,6 +5,7 @@ using Microsoft.AnalysisServices.AdomdClient;
 using Microsoft.AspNetCore.Http;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Xunit;
@@ -17,6 +18,8 @@ namespace Celesta.Bi.Pbi.XmlaProxy.Tests;
 /// </summary>
 public class AdomdAdapterTests
 {
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+
     [Fact]
     public void Rows_are_read_in_order_with_their_column_names()
     {
@@ -60,7 +63,7 @@ public class AdomdAdapterTests
     public void Refused_connection_becomes_an_xmla_error()
     {
         var endpoint = $"http://127.0.0.1:{XmlaStandIn.FreePort()}/";
-        using var connection = new AdomdXmlaConnectionFactory().Create(XmlaStandIn.ConnectionStringFor(endpoint));
+        using var connection = new AdomdXmlaConnectionFactory().Create(XmlaStandIn.ConnectionStringFor(endpoint), Timeout);
 
         var open = connection.Open;
 
@@ -79,21 +82,55 @@ public class AdomdAdapterTests
             .GetProperty("rows")[0].GetProperty("A").GetString().Should().Be("1");
     }
 
-    [Fact]
-    public async Task Unrecognised_answer_returns_500()
+    [Theory]
+    [InlineData(Trouble.ResetOnQuery)]
+    [InlineData(Trouble.ResetAfterRow)]
+    [InlineData(Trouble.UnauthorizedOnQuery)]
+    [InlineData(Trouble.ThrottledOnQuery)]
+    [InlineData(Trouble.UnavailableOnQuery)]
+    public async Task Connection_that_breaks_during_a_query_returns_502(Trouble trouble)
     {
-        // Known defect, pinned as it is: closing the connection fails after such an answer, so the caller
-        // gets a 500 in place of the per-query error. The fix changes this test.
+        using var server = new XmlaStandIn(XmlaStandIn.Rows(""), trouble);
+
+        var (status, body) = await CallFunctionAsync(server);
+
+        status.Should().Be(StatusCodes.Status502BadGateway);
+        JsonDocument.Parse(body).RootElement.EnumerateObject().Select(field => field.Name)
+            .Should().Equal("error", "detail", "requestId", "exceptionType");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Query_power_bi_refuses_returns_400_with_its_error(bool afterRow)
+    {
+        using var server = new XmlaStandIn(
+            afterRow ? XmlaStandIn.Rows("<row><A>1</A></row>" + XmlaStandIn.ErrorAfterRows) : XmlaStandIn.Fault);
+
+        var (status, body) = await CallFunctionAsync(server);
+
+        status.Should().Be(StatusCodes.Status400BadRequest);
+        var error = JsonDocument.Parse(body).RootElement.GetProperty("results")[0].GetProperty("error");
+        error.GetProperty("code").GetString().Should().Be("ModelQueryExecutionError");
+        error.GetProperty("message").GetString().Should().Contain("bad query");
+    }
+
+    [Fact]
+    public async Task Unrecognised_answer_returns_400_with_its_error()
+    {
+        // Closing the connection fails after such an answer to the last query. The query's own error is what the caller gets.
         using var server = new XmlaStandIn("<unknown/>");
 
-        var (status, _) = await CallFunctionAsync(server);
+        var (status, body) = await CallFunctionAsync(server);
 
-        status.Should().Be(StatusCodes.Status500InternalServerError);
+        status.Should().Be(StatusCodes.Status400BadRequest);
+        JsonDocument.Parse(body).RootElement.GetProperty("results")[0].GetProperty("error").GetProperty("code").GetString()
+            .Should().Be("AdomdException");
     }
 
     private static List<(string, object)> ReadAll(XmlaStandIn server)
     {
-        using var connection = new AdomdXmlaConnectionFactory().Create(server.ConnectionString);
+        using var connection = new AdomdXmlaConnectionFactory().Create(server.ConnectionString, Timeout);
         connection.Open();
         using var command = connection.CreateCommand("EVALUATE T");
         using var reader = command.ExecuteReader();
