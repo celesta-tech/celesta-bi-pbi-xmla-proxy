@@ -9,7 +9,7 @@ Path: high
 Because: it needs a coordinated change in another repository (the caller takes over the retries, linked ticket), it
 carries a request that never ends, and real alternatives were weighed for what stops one.
 
-Ticket: BI-804 (Bug, no parent epic, read from Jira on 2026-12-29). This repository was read at `10d6eda`, whose
+Ticket: BI-804 (Bug, no parent epic, read from Jira on 2026-12-29). This repository was read at `192e385`, whose
 `Function.cs` and `Xmla/` are those of `v0.1.0`.
 
 ## Agreement
@@ -194,7 +194,7 @@ the timer that has to answer.
 
 **The client's `Timeout` is 55 seconds, 5 above the limit.** It is there for Power BI, and in case `Dispose()` fails.
 The runs above used 50 and 53, not 55. With 50 in both, Power BI's own timeout could arrive first, as the error of a
-refused query: a `400`, which says not to retry. It is set whatever way the connection's settings are built.
+refused query: a `400`, which says not to retry.
 
 **The numbers, as constants with their reasons beside them:**
 
