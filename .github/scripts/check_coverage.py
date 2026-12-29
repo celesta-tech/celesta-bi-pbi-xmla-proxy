@@ -6,6 +6,7 @@ Fails when the total, lines and branches together, is under .github/coverage-min
 than master's. Writes a copy of the report for diff-cover, which reads lines only: in the copy, a line with a branch
 not taken counts as not covered.
 """
+
 import subprocess
 import sys
 import xml.etree.ElementTree as ElementTree

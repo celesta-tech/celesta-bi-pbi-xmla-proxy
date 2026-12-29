@@ -3,6 +3,7 @@
 Usage: check_private_text.py --range <git log arguments>   added lines and commit messages
        check_private_text.py < text                         any other text, such as a pull request's
 """
+
 import re
 import subprocess
 import sys
@@ -67,7 +68,8 @@ def main(arguments):
     if arguments[:1] == ["--range"]:
         log = subprocess.run(
             ["git", "log", "-p", "--cc", "--no-color", "--no-ext-diff", "--text", f"--format={FORMAT}", *arguments[1:]],
-            check=True, capture_output=True,
+            check=True,
+            capture_output=True,
         ).stdout.decode("utf-8", "replace")
         lines = published(log)
     else:

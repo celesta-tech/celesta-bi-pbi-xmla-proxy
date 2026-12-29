@@ -8,6 +8,7 @@ A Dependabot title has no key, because automation opens it and it delivers no ti
 CI passes the title in the TITLE environment variable instead, and who opened the pull request in AUTHOR: anyone can
 write a title, and an expression inside a run block would execute it.
 """
+
 import os
 import re
 import sys

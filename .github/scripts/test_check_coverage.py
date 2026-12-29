@@ -7,7 +7,8 @@ from check_coverage import count_missed_branches, problems, total
 class CheckCoverage(unittest.TestCase):
     def test_total_counts_lines_and_branches_together(self):
         report = ElementTree.fromstring(
-            '<coverage lines-covered="90" lines-valid="100" branches-covered="5" branches-valid="100"/>')
+            '<coverage lines-covered="90" lines-valid="100" branches-covered="5" branches-valid="100"/>'
+        )
         self.assertEqual(47.5, total(report))
 
     def test_passes_at_the_minimum_and_refuses_just_under_it(self):
@@ -22,7 +23,8 @@ class CheckCoverage(unittest.TestCase):
     def test_a_line_with_a_branch_not_taken_is_not_covered(self):
         report = ElementTree.fromstring(
             '<lines><line number="1" hits="3"/><line number="2" hits="3" condition-coverage="50% (1/2)"/>'
-            '<line number="3" hits="3" condition-coverage="100% (2/2)"/></lines>')
+            '<line number="3" hits="3" condition-coverage="100% (2/2)"/></lines>'
+        )
         count_missed_branches(report)
         self.assertEqual(["3", "0", "3"], [line.get("hits") for line in report])
 
