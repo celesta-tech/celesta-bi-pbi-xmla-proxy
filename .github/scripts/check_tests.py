@@ -2,8 +2,8 @@
 
     python .github/scripts/check_tests.py
 
-Reads the tracked projects and scripts. The linters see the rest: xunit's analyzers a skipped test or a class the
-runner cannot use, ruff a skip decorator or another test framework.
+Reads the tracked projects, code and scripts. The linters see the rest: xunit's analyzers a skipped [Fact] or [Theory]
+and a class the runner cannot use, ruff a skip decorator or another test framework.
 """
 
 import re
@@ -15,7 +15,7 @@ SCRIPTS = ".github/scripts"
 
 
 def project_problems(name, text, solution):
-    if name not in solution:
+    if not re.search(rf'["\\]{re.escape(name)}"', solution):
         yield "is not in the solution, so `dotnet test` never runs it"
     if re.search("NUnit|MSTest|TUnit", text):
         yield "brings another test framework: the suite is xunit's"
@@ -29,6 +29,8 @@ def script_problems(folder, name, text, files):
     elif name.startswith("test_"):
         if re.search(r"^\s*self\.skipTest\(", text, re.MULTILINE):
             yield "skips a test"
+        if re.search(r"^class \w+:|^    def (?!test_|setUp|tearDown|_)", text, re.MULTILINE):
+            yield "holds a class or a method the runner never calls"
     elif re.search(r"\(.*TestCase\)", text):
         yield "holds tests, but the runner reads only test_*.py"
     elif f"{SCRIPTS}/test_{name}" not in files:
@@ -36,19 +38,21 @@ def script_problems(folder, name, text, files):
 
 
 def problems(files):
-    """(path, what is wrong) for each tracked project and script. `files` maps a path to its text."""
+    """(path, what is wrong) for each tracked project, C# file and script. `files` maps a path to its text."""
     solution = "".join(text for path, text in files.items() if path.endswith(".sln"))
     for path, text in files.items():
         folder, name = str(PurePosixPath(path).parent), PurePosixPath(path).name
         if name.endswith(".csproj"):
             yield from ((path, problem) for problem in project_problems(name, text, solution))
+        elif name.endswith(".cs") and re.search(r"\bSkip\s*=", text):
+            yield path, "skips a test"
         elif name.endswith(".py"):
             yield from ((path, problem) for problem in script_problems(folder, name, text, files))
 
 
 def main():
     listed = subprocess.run(
-        ["git", "ls-files", "*.sln", "*.csproj", "*.py"],  # noqa: S607 - the runner's own git
+        ["git", "ls-files", "*.sln", "*.csproj", "*.cs", "*.py"],  # noqa: S607 - the runner's own git
         check=True,
         capture_output=True,
         text=True,
