@@ -98,9 +98,9 @@ callout is about, and does not double as the first half of a sentence the body f
 
 ```markdown
 > [!NOTE]
-> **The last delay repeats**
+> **The time limit covers every query**
 >
-> When there are more attempts than delays, the last delay is used again.
+> Several queries in one request share the same limit.
 ```
 
 ### Links
