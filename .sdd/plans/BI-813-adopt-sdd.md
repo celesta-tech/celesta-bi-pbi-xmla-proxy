@@ -358,7 +358,7 @@ Found while building. None changes behaviour or scope. The one on the deny list 
 - **The deny list was reworded after its trial.** It now names one GraphQL mutation, not all, because the reviewer resolves
   threads with another, and it leads some `gh` patterns with a wildcard.
 
-**Added to the scope on 2026-12-29, asked for by the lead.** The gates open with the conventions, each checked by CI or by
+**Added to the scope on 2026-12-29, asked for by Rafael.** The gates open with the conventions, each checked by CI or by
 the agent:
 
 | What | Change |
@@ -458,3 +458,4 @@ None.
 ## Confirmations
 
 - Technical-readiness: Rafael Duarte, 2026-12-28
+- Technical-readiness, with the scope added on 2026-12-29: Rafael Duarte, 2026-12-29
