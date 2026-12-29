@@ -22,6 +22,11 @@ BAD = [
     ("app.Tests/ATests.cs", '[InlineData(1, Skip = "later")]'),
     (".github/scripts/test_check.py", "class Check(unittest.TestCase):\n    def refuses_it(self):"),
     (".github/scripts/test_check.py", "class Check:\n    def test_it(self):"),
+    (".github/scripts/test_check.py", "def test_it():"),
+    (".github/scripts/test_check.py", "class Check(unittest.TestCase):\n    async def test_it(self):"),
+    (".github/scripts/test_check.py", "class Check(unittest.TestCase):\n    class More(unittest.TestCase):"),
+    (".github/scripts/test_check.py", "return self.skipTest('later')"),
+    (".github/scripts/test_check.py", "if late: self.skipTest('later')"),
 ]
 
 
