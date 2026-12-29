@@ -129,8 +129,8 @@ Leaves alone:
   corrected. It is closed unmerged.
 - **The tests run on a pull request.** The `tests` job is seen green on this one. No production line changes here, so
   its changed-line step has nothing to judge: the scratch runs above are its proof.
-- **The commands work.** `/plan` run on a real BI ticket reaches its questions without error before the pull request is
-  marked ready. Its plan is not committed.
+- **The commands work.** `/plan` ran on a real ticket, BI-804, on 2026-12-29. Its steps worked in order and it produced a
+  plan, committed on that ticket's own branch. What the run found missing in the command is added here.
 - **Nothing private is published.** The whole diff, the commit messages and the pull request's text are read against
   the rule before the first push, and again before the pull request is marked ready.
 
