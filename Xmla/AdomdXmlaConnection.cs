@@ -54,6 +54,10 @@ internal sealed class AdomdXmlaCommand : IXmlaCommand
         {
             return new AdomdXmlaDataReader(_command.ExecuteReader());
         }
+        catch (AdomdConnectionException ex)
+        {
+            throw new XmlaConnectionException(ex.Message, ex);
+        }
         catch (AdomdErrorResponseException ex)
         {
             throw new XmlaModelQueryException(ex.Message, ex);
@@ -78,6 +82,10 @@ internal sealed class AdomdXmlaDataReader : IXmlaDataReader
         try
         {
             return _reader.Read();
+        }
+        catch (AdomdConnectionException ex)
+        {
+            throw new XmlaConnectionException(ex.Message, ex);
         }
         catch (AdomdErrorResponseException ex)
         {

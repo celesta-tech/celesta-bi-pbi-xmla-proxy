@@ -58,11 +58,11 @@ Every response — success, validation failure, or error — carries an `x-reque
 | Status | Meaning |
 | --- | --- |
 | `200 OK` | All queries executed successfully. |
-| `400 Bad Request` | Request validation failed (missing/invalid header or body), **or** at least one query returned a model/ADOMD error (the PBI-compatible per-query error contract; the `results[]` array reports which queries failed). |
+| `400 Bad Request` | Request validation failed (missing/invalid header or body), **or** Power BI refused at least one query or its answer could not be read (the PBI-compatible per-query error contract; the `results[]` array reports which queries failed). |
 | `499 Client Closed Request` | The caller disconnected before the response completed. No body is returned. |
 | `500 Internal Server Error` | An unclassified unhandled error. |
 | `501 Not Implemented` | The request used a method other than `POST`. |
-| `502 Bad Gateway` | A dependency/transport fault talking to the XMLA endpoint (ADOMD, socket, IO or HTTP error). |
+| `502 Bad Gateway` | The connection to the XMLA endpoint could not be opened, or broke while a query ran or its answer was read. No `results` are returned, not even of the queries that had succeeded. |
 | `504 Gateway Timeout` | Power BI did not answer within [the time limit](#time-limit), or the operation was cancelled by something other than the caller. |
 
 `5xx` responses use the body shape `{ "error", "detail", "requestId", "exceptionType" }`. Top-level status classification is **type-driven** (based on the exception type in the chain), not derived from message text.

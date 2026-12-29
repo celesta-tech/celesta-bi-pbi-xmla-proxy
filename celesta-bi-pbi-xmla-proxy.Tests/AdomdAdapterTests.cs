@@ -5,6 +5,7 @@ using Microsoft.AnalysisServices.AdomdClient;
 using Microsoft.AspNetCore.Http;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Xunit;
@@ -79,6 +80,39 @@ public class AdomdAdapterTests
         status.Should().Be(StatusCodes.Status200OK);
         JsonDocument.Parse(body).RootElement.GetProperty("results")[0].GetProperty("tables")[0]
             .GetProperty("rows")[0].GetProperty("A").GetString().Should().Be("1");
+    }
+
+    [Theory]
+    [InlineData(Trouble.ResetOnQuery)]
+    [InlineData(Trouble.ResetAfterRow)]
+    [InlineData(Trouble.UnauthorizedOnQuery)]
+    [InlineData(Trouble.ThrottledOnQuery)]
+    [InlineData(Trouble.UnavailableOnQuery)]
+    public async Task Connection_that_breaks_during_a_query_returns_502(Trouble trouble)
+    {
+        using var server = new XmlaStandIn(XmlaStandIn.Rows(""), trouble);
+
+        var (status, body) = await CallFunctionAsync(server);
+
+        status.Should().Be(StatusCodes.Status502BadGateway);
+        JsonDocument.Parse(body).RootElement.EnumerateObject().Select(field => field.Name)
+            .Should().Equal("error", "detail", "requestId", "exceptionType");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Query_power_bi_refuses_returns_400_with_its_error(bool afterRow)
+    {
+        using var server = new XmlaStandIn(
+            afterRow ? XmlaStandIn.Rows("<row><A>1</A></row>" + XmlaStandIn.ErrorAfterRows) : XmlaStandIn.Fault);
+
+        var (status, body) = await CallFunctionAsync(server);
+
+        status.Should().Be(StatusCodes.Status400BadRequest);
+        var error = JsonDocument.Parse(body).RootElement.GetProperty("results")[0].GetProperty("error");
+        error.GetProperty("code").GetString().Should().Be("ModelQueryExecutionError");
+        error.GetProperty("message").GetString().Should().Contain("bad query");
     }
 
     [Fact]

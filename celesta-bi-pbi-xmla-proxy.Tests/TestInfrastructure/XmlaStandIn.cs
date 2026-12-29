@@ -22,6 +22,11 @@ public enum Trouble
     NoAnswerToOpen,
     NoAnswerToQuery,
     NoAnswerAfterRow,
+    ResetOnQuery,
+    ResetAfterRow,
+    UnauthorizedOnQuery,
+    ThrottledOnQuery,
+    UnavailableOnQuery,
 }
 
 /// <summary>
@@ -103,6 +108,22 @@ internal sealed class XmlaStandIn : IDisposable
             case Trouble.NoAnswerAfterRow when isQuery:
                 await SendOneRowAsync(request);
                 await HoldAsync(request);
+                return;
+            case Trouble.ResetOnQuery when isQuery:
+                request.Abort();
+                return;
+            case Trouble.ResetAfterRow when isQuery:
+                await SendOneRowAsync(request);
+                request.Abort();
+                return;
+            case Trouble.UnauthorizedOnQuery when isQuery:
+                request.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return;
+            case Trouble.ThrottledOnQuery when isQuery:
+                request.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                return;
+            case Trouble.UnavailableOnQuery when isQuery:
+                request.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                 return;
         }
 

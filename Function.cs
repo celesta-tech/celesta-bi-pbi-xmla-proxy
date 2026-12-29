@@ -379,7 +379,7 @@ public class Function : IHttpFunction
                         requestId, "query_execution", operationName: operationName,
                         exceptionType: ex.GetType().FullName, exceptionMessage: GetShortExceptionMessage(ex));
                 }
-                catch (XmlaException ex)
+                catch (XmlaException ex) when (ex is not XmlaConnectionException)
                 {
                     givenUp.ThrowIfCancellationRequested();
                     allGood = false;
