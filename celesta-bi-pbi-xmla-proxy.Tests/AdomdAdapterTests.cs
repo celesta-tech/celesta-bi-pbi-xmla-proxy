@@ -118,7 +118,7 @@ public class AdomdAdapterTests
     [Fact]
     public async Task Unrecognised_answer_returns_400_with_its_error()
     {
-        // Closing the connection fails after such an answer. The query's own error is what the caller gets.
+        // Closing the connection fails after such an answer to the last query. The query's own error is what the caller gets.
         using var server = new XmlaStandIn("<unknown/>");
 
         var (status, body) = await CallFunctionAsync(server);
