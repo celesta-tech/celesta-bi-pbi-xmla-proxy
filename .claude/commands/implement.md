@@ -19,6 +19,8 @@ cause, or stop and ask. Merging, approving, tagging, releasing and changing a se
 ls .sdd/rules/ .sdd/decisions/ .sdd/plans/ && git rev-parse --git-path hooks && gh auth status
 ```
 
+In a session rooted in another repository, find the ticket's worktree first (step 1) and run this there.
+
 - `.sdd/` is absent: **stop**. There is nothing to implement against.
 - The hooks path is not `.github/hooks`: **stop**, and ask the person to run the command in [the
   gates](../../.sdd/rules/gates.md#switching-the-push-hook-on). Without it, nothing checks private text before a push.
@@ -32,12 +34,13 @@ Resolve the ticket key from `$ARGUMENTS`, or from the current branch.
 **Work in the plan's worktree**, `.claude/worktrees/<TICKET>` under the main folder ([the
 rule](../../.sdd/rules/commit-convention.md#the-ticket-branch-and-its-worktree)). Find it with `git worktree list`,
 and enter it with `EnterWorktree`, passing its absolute `path`, or work there by absolute path in a session rooted in
-another repository. When there is none, **stop**: "No worktree for
-`<TICKET>`. Run `/plan <TICKET>` first."
+another repository. When there is none, **stop**: "No worktree for `<TICKET>`. Run `/plan <TICKET>` first."
 
-When its branch's pull request has merged and this one delivers more of the ticket, say so and, on the developer's
-yes, cut the branch again there: `git fetch origin master && git switch -C <TICKET> origin/master`. Then `git mv` the
-plan back from `.sdd/released-plans/` to `.sdd/plans/` in the first commit.
+When its branch's pull request has merged, this one delivers more of the ticket and its plan is in `.sdd/released-plans/`,
+say so and, on the developer's yes, cut the branch again there:
+`git fetch origin master && git switch -C <TICKET> origin/master`. Then `git mv` the plan back to `.sdd/plans/` in the
+first commit. A plan already in `.sdd/plans/` means the branch was cut again: carry on there, because a second cut would
+drop the plan's commits.
 
 Read the plan at `.sdd/plans/<TICKET>-<title>.md`. When there is none, **stop** and point at `/plan`. Read what was agreed
 from its Agreement, not from Jira: a ticket edited since the approval has not been through the confirmations.

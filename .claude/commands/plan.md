@@ -105,7 +105,7 @@ From the main folder, in the first of these that applies:
 | What exists | Do this |
 |---|---|
 | The session is already in `.claude/worktrees/<KEY>` | Nothing: carry on there |
-| The folder `.claude/worktrees/<KEY>` | Enter it. When its branch's pull request has merged, cut the branch again there as [`/implement`](implement.md#1-find-the-plan) says |
+| The folder `.claude/worktrees/<KEY>` | Enter it. When its branch's pull request has merged and its plan is in `.sdd/released-plans/`, not in `.sdd/plans/`, cut the branch again there as [`/implement`](implement.md#1-find-the-plan) says |
 | The branch `<KEY>` checked out somewhere else, in the main folder or a worktree outside `.claude/worktrees/` (`git worktree list` shows where) | **Stop** and say where. The developer commits the work there and frees the branch, putting the main folder back on `master`, then runs `/plan <KEY>` again. Never switch the main folder's branch, nor move or force a worktree, yourself |
 | The branch `<KEY>`, locally or on `origin` (`git ls-remote --heads origin <KEY>` prints it), with no worktree | `git fetch origin <KEY>` when it is on `origin`, then `git worktree add .claude/worktrees/<KEY> <KEY>`, and enter it |
 | Neither | Create it from `origin/master`, then enter it |
@@ -116,8 +116,8 @@ git fetch origin master && git worktree add -b <KEY> .claude/worktrees/<KEY> ori
 ```
 
 Enter it with `EnterWorktree`, passing its `path`. Never create it with `EnterWorktree` by `name`: that names the
-branch `worktree-<name>`, which breaks the convention. In a session rooted in another repository it does not work: create
-the worktree with the command above, and work there by absolute path.
+branch `worktree-<name>`, which breaks the convention. In a session rooted in another repository it does not work: put
+`-C <main folder>` after both `git` in the command above, and work there by absolute path.
 
 When the session is in another ticket's worktree, say so and ask before moving, and stop without a yes: this ticket's
 plan is never written on another ticket's branch. Run the commands above against the main folder, the parent of
