@@ -1,6 +1,10 @@
 using Google.Cloud.Functions.Framework;
 using Microsoft.AspNetCore.Http;
 using System;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Celesta.Bi.Pbi.XmlaProxy.Xmla;
@@ -81,14 +85,13 @@ public class Function : IHttpFunction
         var requestId = Guid.NewGuid().ToString();
         context.Response.Headers["x-request-id"] = requestId;
 
-        Log(SeverityInfo, "XMLA proxy request received.", requestId, "handler_entry");
+        var log = new RequestLog(requestId);
+        log.Write(SeverityInfo, "XMLA proxy request received.", "handler_entry");
 
         // Accept POST method only
         if (!HttpMethods.IsPost(context.Request.Method))
         {
-            Log(SeverityWarning,
-                $"Rejected non-POST method '{context.Request.Method}'.",
-                requestId, "response");
+            log.WriteLast(SeverityWarning, $"Rejected non-POST method '{context.Request.Method}'.", "response");
             context.Response.StatusCode = StatusCodes.Status501NotImplemented;
             return;
         }
@@ -109,35 +112,35 @@ public class Function : IHttpFunction
         // - x-pbi-dataset-name : The name of the semantic model to send the query against
         if (!context.Request.Headers.TryGetValue("x-pbi-tenant-id", out var tenantId))
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid header", detail: "x-pbi-tenant-id header is required");
             return;
         }
 
         if (!context.Request.Headers.TryGetValue("x-pbi-client-id", out var clientId))
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid header", detail: "x-pbi-client-id header is required");
             return;
         }
 
         if (!context.Request.Headers.TryGetValue("x-pbi-client-secret", out var clientSecret))
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid header", detail: "x-pbi-client-secret header is required");
             return;
         }
 
         if (!context.Request.Headers.TryGetValue("x-pbi-xmla-endpoint", out var xmlaEndpoint))
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid header", detail: "x-pbi-xmla-endpoint header is required");
             return;
         }
 
         if (!context.Request.Headers.TryGetValue("x-pbi-dataset-name", out var datasetName))
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid header", detail: "x-pbi-dataset-name header is required");
             return;
         }
@@ -155,7 +158,7 @@ public class Function : IHttpFunction
         // If queries are missing, return a 400 Bad Request response
         if (string.IsNullOrWhiteSpace(bodyRaw))
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid body", detail: "Request body is required");
             return;
         }
@@ -170,14 +173,14 @@ public class Function : IHttpFunction
         }
         catch (JsonException)
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid body", detail: "Request body is not valid JSON");
             return;
         }
 
         if (body?.Queries == null || body.Queries.Count == 0)
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid body", detail: "Request body must contain at least one Query");
             return;
         }
@@ -186,14 +189,13 @@ public class Function : IHttpFunction
         // rejected here rather than slip through and fail (500) when the command is built.
         if (body.Queries.Any(queryItem => string.IsNullOrWhiteSpace(queryItem?.Query)))
         {
-            await WriteValidationFailureAsync(context, requestId,
+            await WriteValidationFailureAsync(context, log,
                 error: "Invalid body", detail: "Each query must contain a non-empty Query");
             return;
         }
 
-        Log(SeverityInfo,
-            $"Request body parsed: {body.Queries.Count} query(ies).",
-            requestId, "body_parse");
+        log.Describe(xmlaEndpoint.ToString(), datasetName.ToString(), body.ImpersonatedUserName, clientSecret.ToString());
+        log.Write(SeverityInfo, $"Request body parsed: {body.Queries.Count} query(ies).", "body_parse");
 
         // Create ADOMD connection.
         // EffectiveUserName is only included when a non-empty impersonatedUserName is provided.
@@ -202,13 +204,23 @@ public class Function : IHttpFunction
         {
             connectionString += $"EffectiveUserName={body.ImpersonatedUserName};";
         }
-        IXmlaConnection connection = _connectionFactory.Create(connectionString, _limit + PowerBiMargin);
+
+        log.StartStep("connection_open");
+        IXmlaConnection connection;
+        try
+        {
+            connection = _connectionFactory.Create(connectionString, _limit + PowerBiMargin);
+        }
+        catch (Exception ex)
+        {
+            // A fixed text: the settings stay out of the log and of the answer.
+            await WriteFailureAsync(context, log, ex, "The connection could not be created.");
+            return;
+        }
 
         try
         {
-            context.RequestAborted.ThrowIfCancellationRequested();
-            var (results, allGood) = await QueryWithinLimitAsync(
-                connection, body.Queries, requestId, context.RequestAborted);
+            var (results, allGood) = await QueryWithinLimitAsync(connection, body.Queries, log, context.RequestAborted);
 
             // The powerbi executeQueries response return 200 OK only if all queries are sucessful
             // If any query fails, the response is 400 Bad Request
@@ -221,49 +233,45 @@ public class Function : IHttpFunction
                 results
             };
             await context.Response.WriteAsync(JsonSerializer.Serialize(response));
-            Log(SeverityInfo,
-                $"Response sent with status {context.Response.StatusCode}.",
-                requestId, "response");
-            return;
+            log.WriteLast(SeverityInfo, $"Response sent with status {context.Response.StatusCode}.", "response");
         }
         catch (Exception ex)
         {
-            var callerAborted = context.RequestAborted.IsCancellationRequested;
-            var statusCode = ClassifyTopLevelStatusCode(ex, callerAborted);
-            context.Response.StatusCode = statusCode;
+            await WriteFailureAsync(context, log, ex, log.MessageOf(ex));
+        }
+    }
 
-            if (statusCode == Status499ClientClosedRequest)
-            {
-                // The caller disconnected before we finished. Setting the status code is
-                // sufficient: no body is written, so there is nothing here that can fail.
-                Log(SeverityInfo,
-                    "Caller closed the request before completion.",
-                    requestId, "error",
-                    exceptionType: ex.GetType().FullName, exceptionMessage: GetShortExceptionMessage(ex));
-                return;
-            }
+    private static async Task WriteFailureAsync(HttpContext context, RequestLog log, Exception ex, string detail)
+    {
+        var statusCode = ClassifyTopLevelStatusCode(ex, context.RequestAborted.IsCancellationRequested);
+        context.Response.StatusCode = statusCode;
 
-            Log(SeverityError,
-                "An unhandled error occurred while processing the request.",
-                requestId, "error",
-                exceptionType: ex.GetType().FullName, exceptionMessage: GetShortExceptionMessage(ex));
-
-            var errorResponse = new
-            {
-                error = "An unhandled error occurred",
-                detail = $"{ex.Message}",
-                requestId,
-                exceptionType = ex.GetType().FullName
-            };
-            try
-            {
-                await context.Response.WriteAsync(JsonSerializer.Serialize(errorResponse));
-            }
-            catch
-            {
-                // Intentionally ignored: the client may have disconnected mid-write.
-            }
+        if (statusCode == Status499ClientClosedRequest)
+        {
+            // The caller disconnected before we finished. Setting the status code is
+            // sufficient: no body is written, so there is nothing here that can fail.
+            log.EndStep(SeverityInfo, "The step did not finish.", ex, detail);
+            log.WriteLast(SeverityInfo, "Caller closed the request before completion.", "error", ex, detail);
             return;
+        }
+
+        log.EndStep(SeverityWarning, "The step failed.", ex, detail);
+        log.WriteLast(SeverityError, "An unhandled error occurred while processing the request.", "error", ex, detail);
+
+        var errorResponse = new
+        {
+            error = "An unhandled error occurred",
+            detail = $"{detail}",
+            requestId = log.RequestId,
+            exceptionType = ex.GetType().FullName
+        };
+        try
+        {
+            await context.Response.WriteAsync(JsonSerializer.Serialize(errorResponse));
+        }
+        catch
+        {
+            // Intentionally ignored: the client may have disconnected mid-write.
         }
     }
 
@@ -272,10 +280,11 @@ public class Function : IHttpFunction
     /// of the client ends every hang, so a call that hangs is left behind and the request answers without it.
     /// </summary>
     private async Task<(List<object> Results, bool AllGood)> QueryWithinLimitAsync(
-        IXmlaConnection connection, List<QueryItem> queries, string requestId, CancellationToken callerLeft)
+        IXmlaConnection connection, List<QueryItem> queries, RequestLog log, CancellationToken callerLeft)
     {
+        callerLeft.ThrowIfCancellationRequested();
         var givenUp = new CancellationTokenSource();
-        var work = RunOnItsOwnThread(() => Query(connection, queries, requestId, givenUp.Token));
+        var work = RunOnItsOwnThread(() => Query(connection, queries, log, givenUp.Token));
         try
         {
             return await work.WaitAsync(_limit, callerLeft);
@@ -312,7 +321,7 @@ public class Function : IHttpFunction
     /// logs nothing more.
     /// </summary>
     private static (List<object> Results, bool AllGood) Query(
-        IXmlaConnection connection, List<QueryItem> queries, string requestId, CancellationToken givenUp)
+        IXmlaConnection connection, List<QueryItem> queries, RequestLog log, CancellationToken givenUp)
     {
         try
         {
@@ -320,7 +329,7 @@ public class Function : IHttpFunction
             connection.Open();
             givenUp.ThrowIfCancellationRequested();
 
-            Log(SeverityInfo, "XMLA connection opened.", requestId, "connection_open");
+            log.EndStep(SeverityInfo, "XMLA connection opened.");
 
             var allGood = true;
 
@@ -333,6 +342,7 @@ public class Function : IHttpFunction
             {
                 var queryItem = queries[queryIndex];
                 var operationName = $"query execution ({queryIndex + 1}/{queries.Count})";
+                log.StartStep("query_execution", operationName, queryIndex + 1);
                 using var command = connection.CreateCommand(queryItem.Query);
                 try
                 {
@@ -358,9 +368,7 @@ public class Function : IHttpFunction
                         }
                     });
 
-                    Log(SeverityInfo,
-                        $"Query {queryIndex + 1}/{queries.Count} executed: {rows.Count} row(s).",
-                        requestId, "query_execution", operationName: operationName);
+                    log.EndStep(SeverityInfo, $"Query {queryIndex + 1}/{queries.Count} executed: {rows.Count} row(s).");
                 }
                 catch (XmlaModelQueryException ex)
                 {
@@ -371,13 +379,11 @@ public class Function : IHttpFunction
                         error = new
                         {
                             code = "ModelQueryExecutionError",
-                            message = ex.Message
+                            message = log.MessageOf(ex)
                         }
                     });
-                    Log(SeverityWarning,
-                        $"Query {queryIndex + 1}/{queries.Count} returned a model error.",
-                        requestId, "query_execution", operationName: operationName,
-                        exceptionType: ex.GetType().FullName, exceptionMessage: GetShortExceptionMessage(ex));
+                    log.EndStep(
+                        SeverityWarning, $"Query {queryIndex + 1}/{queries.Count} returned a model error.", ex, log.MessageOf(ex));
                 }
                 catch (XmlaException ex) when (ex is not XmlaConnectionException)
                 {
@@ -388,20 +394,19 @@ public class Function : IHttpFunction
                         error = new
                         {
                             code = "AdomdException",
-                            message = ex.Message
+                            message = log.MessageOf(ex)
                         }
                     });
-                    Log(SeverityWarning,
-                        $"Query {queryIndex + 1}/{queries.Count} failed with an ADOMD error.",
-                        requestId, "query_execution", operationName: operationName,
-                        exceptionType: ex.GetType().FullName, exceptionMessage: GetShortExceptionMessage(ex));
+                    log.EndStep(
+                        SeverityWarning, $"Query {queryIndex + 1}/{queries.Count} failed with an ADOMD error.", ex, log.MessageOf(ex));
                 }
             }
 
             // Closing the connection to Pbi XMLA endpoint
+            log.StartStep("connection_close");
             connection.Close();
             givenUp.ThrowIfCancellationRequested();
-            Log(SeverityInfo, "XMLA connection closed.", requestId, "connection_close");
+            log.EndStep(SeverityInfo, "XMLA connection closed.");
             return (results, allGood);
         }
         finally
@@ -411,9 +416,9 @@ public class Function : IHttpFunction
     }
 
     private static async Task WriteValidationFailureAsync(
-        HttpContext context, string requestId, string error, string detail)
+        HttpContext context, RequestLog log, string error, string detail)
     {
-        Log(SeverityWarning, $"{error}: {detail}", requestId, "body_parse");
+        log.WriteLast(SeverityWarning, $"{error}: {detail}", "body_parse");
         var errorResponse = new { error, detail };
         await context.Response.WriteAsync(JsonSerializer.Serialize(errorResponse));
     }
@@ -451,45 +456,6 @@ public class Function : IHttpFunction
         return StatusCodes.Status500InternalServerError;
     }
 
-    /// <summary>
-    /// Writes a single-line JSON log entry to stdout for Cloud Logging. The "severity" and
-    /// "message" fields are promoted by Cloud Logging. Message/exception text is stripped of
-    /// CR/LF so each entry stays on one line. The connection string, secrets and raw headers
-    /// are never passed in by callers and must never be logged.
-    /// </summary>
-    private static void Log(
-        string severity,
-        string message,
-        string requestId,
-        string phase,
-        string operationName = null,
-        string exceptionType = null,
-        string exceptionMessage = null)
-    {
-        var entry = new Dictionary<string, object>
-        {
-            ["severity"] = severity,
-            ["message"] = StripNewlines(message),
-            ["requestId"] = requestId,
-            ["phase"] = phase
-        };
-
-        if (operationName != null) entry["operationName"] = operationName;
-        if (exceptionType != null) entry["exceptionType"] = exceptionType;
-        if (exceptionMessage != null) entry["exceptionMessage"] = StripNewlines(exceptionMessage);
-
-        Console.WriteLine(JsonSerializer.Serialize(entry));
-    }
-
-    private static string StripNewlines(string value)
-        => value?.Replace("\r", " ").Replace("\n", " ");
-
-    private static string GetShortExceptionMessage(Exception ex)
-    {
-        var message = ex.Message ?? ex.GetType().Name;
-        return message.Length <= 220 ? message : $"{message[..220]}...";
-    }
-
     private static bool TryGetExceptionInChain<TException>(Exception ex, out TException matchingException)
         where TException : Exception
     {
@@ -507,5 +473,125 @@ public class Function : IHttpFunction
 
         matchingException = null;
         return false;
+    }
+
+    /// <summary>
+    /// The log of one request: single-line JSON entries on stdout, for Cloud Logging, which promotes "severity" and
+    /// "message". The connection string, the secret and the raw headers are never logged.
+    /// </summary>
+    private sealed class RequestLog
+    {
+        private const string Withheld = "The message is withheld.";
+        private const int MaxLength = 1000; // Power BI puts the identifier its support asks for at the end of a message.
+
+        // An address, plain or URL-encoded, up to what cannot be in one. The text is not ours, so it never backtracks.
+        private static readonly Regex Address = new(
+            @"[^\s<>""(),;:=\[\]{}|\\/&?]*(?:@|%40)[^\s<>""(),;:=\[\]{}|\\/&?]*",
+            RegexOptions.NonBacktracking | RegexOptions.CultureInvariant);
+
+        private readonly Stopwatch _time = Stopwatch.StartNew();
+        private readonly Dictionary<string, object> _common = new();
+        private string _user;
+        private string _secret;
+        private Step _step;
+
+        public RequestLog(string requestId)
+        {
+            RequestId = requestId;
+            _common["requestId"] = requestId;
+        }
+
+        private sealed record Step(string Phase, string OperationName, int? QueryNumber, Stopwatch Time);
+
+        public string RequestId { get; }
+
+        /// <summary>Says on every later line what the request is about.</summary>
+        public void Describe(string endpoint, string dataset, string user, string secret)
+        {
+            _user = user?.Trim();
+            _secret = secret;
+            var workspace = Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
+                ? Uri.UnescapeDataString(uri.Segments.LastOrDefault("").Trim('/'))
+                : "";
+            if (workspace != "")
+            {
+                _common["workspace"] = Clean(workspace);
+            }
+
+            _common["dataset"] = Clean(dataset);
+            if (!string.IsNullOrEmpty(_user))
+            {
+                // Keyed, because a plain hash of an address is found by hashing a list of addresses.
+                var hash = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes(_user.ToLowerInvariant()));
+                _common["accountCode"] = Convert.ToHexString(hash)[..12].ToLowerInvariant();
+            }
+        }
+
+        public void StartStep(string phase, string operationName = null, int? queryNumber = null)
+            => _step = new Step(phase, operationName, queryNumber, Stopwatch.StartNew());
+
+        /// <summary>Writes the line of the step under way, if there is one.</summary>
+        public void EndStep(string severity, string message, Exception ex = null, string exceptionMessage = null)
+        {
+            var step = Interlocked.Exchange(ref _step, null);
+            if (step != null)
+            {
+                Write(severity, message, step.Phase, step.Time, step.OperationName, step.QueryNumber, ex, exceptionMessage);
+            }
+        }
+
+        /// <summary>Writes the request's last line, with the time all of it took.</summary>
+        public void WriteLast(string severity, string message, string phase, Exception ex = null, string exceptionMessage = null)
+            => Write(severity, message, phase, _time, ex: ex, exceptionMessage: exceptionMessage);
+
+        public void Write(
+            string severity, string message, string phase, Stopwatch time = null, string operationName = null,
+            int? queryNumber = null, Exception ex = null, string exceptionMessage = null)
+        {
+            var entry = new Dictionary<string, object> { ["severity"] = severity, ["message"] = Clean(message) };
+            foreach (var (field, value) in _common) entry[field] = value;
+            entry["phase"] = phase;
+            if (operationName != null) entry["operationName"] = operationName;
+            if (queryNumber != null) entry["queryNumber"] = queryNumber;
+            if (time != null) entry["durationMs"] = time.ElapsedMilliseconds;
+            if (ex != null)
+            {
+                entry["exceptionType"] = ex.GetType().FullName;
+                entry["exceptionMessage"] = Clean(exceptionMessage ?? ex.GetType().Name);
+            }
+
+            Console.WriteLine(JsonSerializer.Serialize(entry));
+        }
+
+        /// <summary>
+        /// The exception's message, for the log and the caller. A fixed text when it is about the connection's settings,
+        /// which the client reports as an <see cref="ArgumentException"/>.
+        /// </summary>
+        public string MessageOf(Exception ex)
+            => ex is ArgumentException || HoldsSecret(ex.Message) ? Withheld : ex.Message;
+
+        private bool HoldsSecret(string text)
+            => !string.IsNullOrEmpty(_secret) && text != null
+                && (text.Contains(_secret, StringComparison.Ordinal)
+                    || text.Contains(Uri.EscapeDataString(_secret), StringComparison.OrdinalIgnoreCase));
+
+        // Addresses go before the cut, which could leave half of one.
+        private string Clean(string text)
+        {
+            if (HoldsSecret(text))
+            {
+                return Withheld;
+            }
+
+            if (!string.IsNullOrEmpty(_user))
+            {
+                text = text.Replace(_user, "[email]", StringComparison.OrdinalIgnoreCase)
+                    .Replace(Uri.EscapeDataString(_user), "[email]", StringComparison.OrdinalIgnoreCase);
+            }
+
+            text = Address.Replace(text, "[email]");
+            text = text.Length <= MaxLength ? text : $"{text[..MaxLength]}...";
+            return text.Replace("\r", " ").Replace("\n", " ");
+        }
     }
 }

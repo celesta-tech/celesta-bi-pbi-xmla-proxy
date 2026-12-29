@@ -15,7 +15,7 @@ boundary.
 
 | Boundary | Written by | Read by | Tested by |
 |---|---|---|---|
-| The request: headers and JSON body | The caller | `HandleAsync` | `HttpContractTests`, `QueryExecutionTests` |
+| The request: headers and JSON body | The caller | `HandleAsync` | `HttpContractTests`, `QueryExecutionTests`, `LogTests` |
 | XMLA answers and ADOMD's exceptions | Power BI, and the ADOMD client | `Xmla/AdomdXmlaConnection.cs` | `AdomdAdapterTests`, against the stand-in |
 | The exceptions that decide a status | The ADOMD client, .NET, the network | `ClassifyTopLevelStatusCode` | `StatusClassificationTests`, `TimeLimitTests` |
 

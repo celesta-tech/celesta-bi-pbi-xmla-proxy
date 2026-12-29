@@ -79,11 +79,29 @@ Do not deploy the function with a request timeout under the platform's default o
 
 The function writes single-line JSON log entries to stdout, which Cloud Logging ingests directly. The `severity` and `message` fields are promoted by Cloud Logging.
 
-Fields: `severity`, `message`, `requestId`, `phase`, and where applicable `operationName`, `exceptionType`, `exceptionMessage`. The connection string, the `x-pbi-client-secret` header, and raw request headers are never logged.
+| Field | On | Value |
+| --- | --- | --- |
+| `severity`, `message`, `requestId`, `phase` | Every line | |
+| `workspace` | Every line of a valid request | The last part of the XMLA endpoint. Absent when the endpoint has none |
+| `dataset` | Every line of a valid request | The `x-pbi-dataset-name` header |
+| `accountCode` | Every line of a valid request with an impersonated user | A code for the user ([below](#finding-an-account)) |
+| `operationName`, `queryNumber` | The lines about a query | The query's position in the request. `queryNumber` starts at 1 |
+| `durationMs` | The line that ends a step, and the last line of the request | The time of the step, or of the whole request |
+| `exceptionType`, `exceptionMessage` | Failures | The message is cut at 1,000 characters |
 
-Phases (`phase`): `handler_entry`, `body_parse`, `connection_open`, `query_execution`, `connection_close`, `response`, `error`.
+Phases (`phase`): `handler_entry`, `body_parse`, `connection_open`, `query_execution`, `connection_close`, `response`, `error`. A step that fails or never ends has a line in its own phase, followed by the `error` line of the request.
 
-Severities: `INFO` for normal phases and the `499` case; `WARNING` for validation failures (`400`/`501`) and queries that fail; `ERROR` for top-level `5xx` errors.
+Severities: `INFO` for normal phases and the `499` case; `WARNING` for validation failures (`400`/`501`) and for the step that failed; `ERROR` for the last line of a `5xx`.
+
+The connection string, the `x-pbi-client-secret` header and raw request headers are never logged. An e-mail address in any logged text is replaced by `[email]`. A message about the connection's settings is replaced by a fixed text, in the log and in the response.
+
+#### Finding an account
+
+`accountCode` is the same for every request with the same user and the same client secret. It cannot be turned back into the address. To find a known account in the log, compute its code from the address in lower case, with the client secret in the variable `CLIENT_SECRET`:
+
+```shell
+printf %s 'user@example.com' | openssl dgst -sha256 -hmac "$CLIENT_SECRET" | sed 's/.*= //' | cut -c1-12
+```
 
 ### Retries
 
