@@ -18,6 +18,10 @@ BAD = [
     (".github/scripts/test_check.py", "self.skipTest('later')"),
     (".github/scripts/check.py", "class Check(unittest.TestCase):"),
     (".github/scripts/untested.py", ""),
+    ("tools/pp.Tests.csproj", ""),
+    ("app.Tests/ATests.cs", '[InlineData(1, Skip = "later")]'),
+    (".github/scripts/test_check.py", "class Check(unittest.TestCase):\n    def refuses_it(self):"),
+    (".github/scripts/test_check.py", "class Check:\n    def test_it(self):"),
 ]
 
 
