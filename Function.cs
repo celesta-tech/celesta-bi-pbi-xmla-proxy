@@ -70,6 +70,9 @@ public class Function : IHttpFunction
     private const string SeverityWarning = "WARNING";
     private const string SeverityError = "ERROR";
 
+    // The step that both creates and opens the connection.
+    private const string ConnectionOpen = "connection_open";
+
     // The PBI executeQueries payload uses lowercase property names; accept them case-insensitively.
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
@@ -205,7 +208,7 @@ public class Function : IHttpFunction
             connectionString += $"EffectiveUserName={body.ImpersonatedUserName};";
         }
 
-        log.StartStep("connection_open");
+        log.StartStep(ConnectionOpen);
         IXmlaConnection connection;
         try
         {
@@ -588,11 +591,11 @@ public class Function : IHttpFunction
         }
 
         /// <summary>
-        /// The exception's message, for the log and the caller. A fixed text when it is about the connection's settings,
-        /// which the client reports as an <see cref="ArgumentException"/>.
+        /// The exception's message, for the log and the caller. A fixed text when it holds the secret, or when it is about
+        /// the connection's settings: an <see cref="ArgumentException"/> while the connection opens.
         /// </summary>
         public string MessageOf(Exception ex)
-            => ex is ArgumentException || HoldsSecret(ex.Message) ? Withheld : ex.Message;
+            => HoldsSecret(ex.Message) || (ex is ArgumentException && _step?.Phase == ConnectionOpen) ? Withheld : ex.Message;
 
         private bool HoldsSecret(string text)
             => !string.IsNullOrEmpty(_secret) && text != null

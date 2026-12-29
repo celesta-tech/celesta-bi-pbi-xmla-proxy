@@ -93,7 +93,7 @@ Phases (`phase`): `handler_entry`, `body_parse`, `connection_open`, `query_execu
 
 Severities: `INFO` for normal phases and the `499` case; `WARNING` for validation failures (`400`/`501`) and for the step that failed; `ERROR` for the last line of a `5xx`.
 
-The connection string, the `x-pbi-client-secret` header and raw request headers are never logged. An e-mail address in any logged text is replaced by `[email]`. A message about the connection's settings is replaced by a fixed text, in the log and in the response.
+The connection string, the `x-pbi-client-secret` header and raw request headers are never logged. In every logged text, `[email]` replaces the impersonated user and any word with an `@`, or its URL-encoded form `%40`, in it. A fixed text replaces three kinds of message, in the log and in the response: any failure to create the connection, an argument error while it opens, and a message that holds the client secret.
 
 #### Finding an account
 

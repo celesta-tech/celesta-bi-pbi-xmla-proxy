@@ -281,6 +281,39 @@ public class LogTests
         (await CodeOf("", "client-secret")).Should().BeNull();
     }
 
+    [Theory]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NaN)]
+    public async Task Number_that_json_cannot_carry_is_named_in_the_log_and_the_response(double number)
+    {
+        var fake = new FakeXmlaConnection(rows: [new Dictionary<string, object> { ["A"] = number }]);
+        var context = CreateContext();
+
+        var lines = await LogOf(fake.AsFactory(), context);
+
+        context.Response.StatusCode.Should().Be(StatusCodes.Status500InternalServerError);
+        var body = JsonDocument.Parse(await HttpContextFactory.ReadResponseBodyAsync(context)).RootElement;
+        body.GetProperty("detail").GetString().Should().Contain("infinity");
+        Text(lines[^1], "exceptionMessage").Should().Contain("infinity");
+    }
+
+    [Theory]
+    [InlineData(true, "The message is withheld.")]
+    [InlineData(false, "The value 'x' is not supported.")]
+    public async Task Argument_error_is_withheld_only_while_the_connection_opens(bool whileOpening, string expected)
+    {
+        Exception? Failure() => throw new ArgumentException("The value 'x' is not supported.");
+        var fake = whileOpening ? new FakeXmlaConnection(onOpen: _ => Failure()) : new FakeXmlaConnection(onExecuteReader: Failure);
+        var context = CreateContext();
+
+        var lines = await LogOf(fake.AsFactory(), context);
+
+        context.Response.StatusCode.Should().Be(StatusCodes.Status500InternalServerError);
+        var body = JsonDocument.Parse(await HttpContextFactory.ReadResponseBodyAsync(context)).RootElement;
+        body.GetProperty("detail").GetString().Should().Be(expected);
+        lines.TakeLast(2).Select(line => Text(line, "exceptionMessage")).Should().Equal(expected, expected);
+    }
+
     [Fact]
     public async Task Connection_that_cannot_be_created_returns_500_with_a_fixed_text()
     {
@@ -300,19 +333,19 @@ public class LogTests
         ShouldHoldNoSetting(body, lines);
     }
 
-    public static TheoryData<Action<string>> FailuresAboutTheSettings => new()
+    public static TheoryData<Action<string>> FailuresThatHoldTheSecret => new()
     {
         settings => throw new IOException(settings),
         settings => throw new XmlaException(settings, null!),
         settings => throw new XmlaConnectionException(settings, null!),
         settings => throw new XmlaModelQueryException(settings, null!),
         settings => throw new IOException(Uri.EscapeDataString(settings)),
-        _ => throw new ArgumentException("The value 'part-of-a-setting' is not supported."),
+        settings => throw new ArgumentException(settings),
     };
 
     [Theory]
-    [MemberData(nameof(FailuresAboutTheSettings))]
-    public async Task Message_that_may_repeat_a_setting_is_withheld(Action<string> fail)
+    [MemberData(nameof(FailuresThatHoldTheSecret))]
+    public async Task Message_that_holds_the_secret_is_withheld(Action<string> fail)
     {
         foreach (var whileOpening in new[] { true, false })
         {
@@ -342,8 +375,7 @@ public class LogTests
         foreach (var text in lines.Select(line => line.GetRawText()).Append(body))
         {
             text.Should().NotContainAny(
-                "client-secret", "client secret", "client%20secret", "part-of-a-setting", "Password", "client-id", "tenant-id",
-                "user@example.com");
+                "client-secret", "client secret", "client%20secret", "Password", "client-id", "tenant-id", "user@example.com");
         }
     }
 
