@@ -35,18 +35,22 @@ Use a placeholder where an example needs one: `user@example.com`, `YOUR_PROJECT`
 
 ## A security fix
 
-**A security fix is a normal pull request with neutral wording and its tests.** Before it merges, the change in the
-deploying repository is prepared, so the release, the version update and the deployment follow on the same day. The details
-stay in Jira until it is live.
+**A security fix is a normal pull request with neutral wording and its tests.** Before its first push, the change in the
+deploying repository is prepared, so the merge, the release, the version update and the deployment follow on the day the
+review ends. The details stay in Jira until it is live.
 
-A merge deploys nothing, so the fix is public before it is live, and that gap has to be short.
+The first push makes the fix public, and a merge deploys nothing, so that gap has to be short.
+
+| Ready before the first push | Waits for the release |
+|---|---|
+| The deploying repository's change, written and reviewed but for the version, and who releases and deploys | The version it points at, which exists only once the tag is published |
 
 - **Neutral wording says what the code now does**, never what could be exploited: in the plan, the title, the commits, the
   description, the test names, the comments and the review replies.
 - **It keeps every gate.** It starts with a test that fails without the fix, and its changed lines are covered. That the test
   failed, and why it matters, is said in Jira.
-- **A person releases and deploys**, never an agent. The person who merges first checks that the deploying repository's
-  change is ready.
+- **A person releases and deploys**, never an agent. A person also says that the deploying repository's change is
+  prepared, before the first push.
 - **A defect found on the way to something else** is told to the person, for Jira. No test, comment or text here shows it
   before its own fix does.
 

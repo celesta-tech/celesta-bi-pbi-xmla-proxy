@@ -157,6 +157,9 @@ Do not defer this. A released plan carries no authority, so anything learned her
 
 ## 7. Open the pull request
 
+**For [a security fix](../../.sdd/rules/public-text.md#a-security-fix)**, first ask the person, with `AskUserQuestion`, whether
+the deploying repository's change is prepared. Until it is, push nothing: a draft is public too.
+
 Push once the checks of step 5 have passed, then open it as a draft. The title follows
 [the commit convention](../../.sdd/rules/commit-convention.md): it becomes the commit on `master`. The description is the
 implementation report, and it is public:
@@ -279,9 +282,7 @@ Then take each open comment in turn:
 4. Bring the description up to date, checked as in step 7: `gh pr edit <number> --body-file <file>`. Its link to the plan
    names the filed plan by commit, `blob/<sha>/.sdd/released-plans/<file>`, because the branch is deleted at the merge.
 5. Wait for `tests` and `text` to be green on the head.
-6. For [a security fix](../../.sdd/rules/public-text.md#a-security-fix), ask the person whether the deploying repository's
-   change is prepared, in the session and not on the pull request. Until it is, leave this a draft.
-7. Ask with `AskUserQuestion` whether to mark it ready. On a yes, `gh pr ready <number>`, and move the ticket to To
+6. Ask with `AskUserQuestion` whether to mark it ready. On a yes, `gh pr ready <number>`, and move the ticket to To
    review.
 
 The approving review comes from an automated reviewer or a person, whichever the developer asks. When it requests changes,
