@@ -30,7 +30,8 @@ reject it. Put these questions to every part of the change:
 **Check the five conventions**, and say in your summary how each one stands
 ([the table](../../.sdd/rules/gates.md#the-conventions)):
 
-- **Commit messages.** Read each one against the grammar and the footer. Nothing else checks them.
+- **Commit messages.** Read each one against the grammar and the footer. `/implement` runs the title check on each subject,
+  and nothing else checks the rest.
 - **Title.** `text` is green, and the title says what the change delivers.
 - **Merge method.** The description says Squash and merge.
 - **Code style.** `tests` is green. Read each suppression the change adds: it names its rule, and its reason holds.
