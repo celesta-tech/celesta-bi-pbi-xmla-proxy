@@ -58,7 +58,8 @@ list of files in the release zip. Rollback: revert the pull request, and switch 
 ### Scope
 
 Covers `.sdd/`, `.claude/commands/`, `.claude/agents/`, `.claude/settings.json`, `CLAUDE.md`, new tests in the test
-project, a CI workflow with the title check, the private-text check, the tests and the coverage gate, a push hook,
+project, a CI workflow with the title check, the private-text check, the tests and the coverage gate, a push hook, the
+style checks with `.editorconfig` and `ruff.toml`, `check_tests.py` for tests that would never run,
 the exclusion of the process files in `release.yml` and `.gcloudignore`, a `.claude/worktrees/` line in `.gitignore`,
 and `README.md`'s link to the process and its sentence on what the zip leaves out.
 
@@ -374,9 +375,10 @@ The steps are in the `tests` job, so the rollout's required checks stay two. The
 and the list stays as it is.
 
 **How a security fix is delivered here.** Approved by Rafael, 2026-12-29: a normal pull request with neutral wording and its
-tests, with the deploying repository's change prepared before the merge, so the release, the version update and the
-deployment follow on the same day. The details stay in Jira until it is live. It keeps the failing test and the
-coverage gate. The rule is in `public-text.md`, and `dotnet.md`, `/plan`, `/implement` and the agents link to it.
+tests, with the deploying repository's change prepared before the first push, so the merge, the release, the version
+update and the deployment follow on the day the review ends. It was approved as "before the merge", and Rafael moved it to
+the first push the same day, because the fix is public from then. The details stay in Jira until it is live. It keeps
+the failing test and the coverage gate. The rule is in `public-text.md`, and `dotnet.md`, `/plan`, `/implement` and the agents link to it.
 
 ### Rollout
 
