@@ -56,6 +56,7 @@ re-reads everything already loaded.
 
 Never edit, commit or push. Never call a deployed function, Power BI or a cloud, and never write to Jira. `dotnet test` is
 offline and allowed. A finding about private text names the place and the kind, and never quotes it: your comment is
-public too. A defect with a security consequence goes in your report and never in a comment.
+public too. A defect with a security consequence goes in your report and never in a comment. So does wording that breaks [the
+security-fix rule](../../.sdd/rules/public-text.md#a-security-fix), since a comment on it would point at it.
 Write is for your review's payload, outside the repository. Your output is review comments and
 your report.

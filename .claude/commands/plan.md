@@ -161,8 +161,9 @@ the caller and the deployment allow. Say whether the change needs a `!`
 ### A change to how a credential is handled
 
 Follow the credential from the request to where it is used, and name every log line, error and response it could reach. A
-defect with a security consequence goes to the person and to Jira, and stays out of the plan
-([public text](../../.sdd/rules/public-text.md)).
+defect with a security consequence goes to the person and to Jira, and stays out of the plan. When the ticket is to fix
+one, the plan is public too: it follows [the security-fix rule](../../.sdd/rules/public-text.md#a-security-fix), and its
+order of deployment has the deploying repository's change ready before the merge.
 
 ### Beyond this repository
 

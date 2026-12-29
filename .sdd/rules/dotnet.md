@@ -71,7 +71,8 @@ python .github/scripts/check_tests.py
 - No secret and no raw header in a log line or a response. A change that logs or returns something new has a test that
   shows what comes out.
 - Everything in a request is untrusted.
-- A defect with a security consequence is reported in Jira alone, never here ([public text](public-text.md)).
+- A defect with a security consequence is reported in Jira alone, and fixed as [a security
+  fix](public-text.md#a-security-fix).
 
 ---
 
@@ -83,8 +84,10 @@ python .github/scripts/check_tests.py
   on the loopback address. Never a live endpoint.
 - **Both sides of each rule**: the failure that is retried and the one beside it that is not, the length that is cut and
   the one that is not.
-- **A bug fix starts with a test that fails** without the fix.
+- **A bug fix starts with a test that fails** without the fix. [A security fix](public-text.md#a-security-fix) does too, and
+  its test is named for what the code now does.
 - **A test that pins a known defect says so** in a comment, so the ticket that fixes it knows to change the test.
+  Never one with a security consequence: that is reported, not pinned.
 - Assert what a caller or an operator sees: the status, the body, the header, the log line, the number of attempts.
 - **The name says the behaviour**, in words joined by underscores: `Transient_failure_exhausts_retries_and_returns_504`.
 - **It fails when the behaviour it names is wrong.** A test that only runs the code proves nothing.

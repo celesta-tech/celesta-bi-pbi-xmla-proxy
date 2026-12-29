@@ -97,7 +97,7 @@ a single increment.
 | A local detail differs, and the behaviour is unchanged | **Continue.** Note it for the report |
 | A technical safety or feasibility problem, a gate that cannot be met, a live run the plan did not name | **Stop and say so.** The engineer decides |
 | Something that changes behaviour, scope, a guardrail or a major trade-off | **Stop.** This returns to the ticket and the plan, and needs reconfirmation |
-| A defect with a security consequence | **Stop.** Tell the person, for Jira. Write nothing about it here, in a test, a commit or a comment |
+| A defect with a security consequence that the plan is not about | **Stop.** Tell the person, for Jira. Write nothing about it here, in a test, a commit or a comment. Its fix follows [its own rule](../../.sdd/rules/public-text.md#a-security-fix) |
 
 When you stop for a choice, put it with `AskUserQuestion`: the options you can see, and what each one costs. Never widen
 scope to make an increment work.
@@ -241,8 +241,9 @@ the ticket's key and the plan's path, and tell it to:
 - Return only the review's URL, the comments it posted, the threads it resolved and any defect with a security
   consequence, or `nothing to add`, which it also says on the pull request in its first round.
 
-**A defect with a security consequence that it returns** goes to the developer, who takes it to Jira. Write nothing about
-it here, in a test, a commit or a comment.
+**A defect with a security consequence that it returns** goes to the developer, who takes it to Jira. In code this
+change wrote, fix it before going on, as [a security fix](../../.sdd/rules/public-text.md#a-security-fix) words it. Otherwise
+write nothing about it here, in a test, a commit or a comment.
 
 Then take each open comment in turn:
 
@@ -271,7 +272,9 @@ Then take each open comment in turn:
 4. Bring the description up to date, checked as in step 7: `gh pr edit <number> --body-file <file>`. Its link to the plan
    names the filed plan by commit, `blob/<sha>/.sdd/released-plans/<file>`, because the branch is deleted at the merge.
 5. Wait for `tests` and `text` to be green on the head.
-6. Ask with `AskUserQuestion` whether to mark it ready. On a yes, `gh pr ready <number>`, and move the ticket to To
+6. For [a security fix](../../.sdd/rules/public-text.md#a-security-fix), ask the person whether the deploying repository's
+   change is prepared, in the session and not on the pull request. Until it is, leave this a draft.
+7. Ask with `AskUserQuestion` whether to mark it ready. On a yes, `gh pr ready <number>`, and move the ticket to To
    review.
 
 The approving review comes from an automated reviewer or a person, whichever the developer asks. When it requests changes,

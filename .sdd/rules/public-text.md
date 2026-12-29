@@ -14,7 +14,7 @@ In a file, a commit message, a branch name, a pull request or a review comment:
 - a customer's name, or anything taken from a customer's data
 - an incident's details
 - how a private repository works, beyond what this repository's public files already say
-- a security defect that is not fixed and deployed yet, in the text or in a test that shows it
+- that a security defect exists, or how it could be used, until its fix is live ([a security fix](#a-security-fix))
 - anything else that should be private
 
 **It goes in Jira**, and the text here says what a reader needs without it: "read in the calling repository", never what
@@ -30,6 +30,25 @@ Use a placeholder where an example needs one: `user@example.com`, `YOUR_PROJECT`
 > **A pushed secret is a leaked secret**
 >
 > It is rotated, not only deleted. Say so to the person at once.
+
+---
+
+## A security fix
+
+**A security fix is a normal pull request with neutral wording and its tests.** Before it merges, the change in the
+deploying repository is prepared, so the release, the version update and the deployment follow on the same day. The details
+stay in Jira until it is live.
+
+A merge deploys nothing, so the fix is public before it is live, and that gap has to be short.
+
+- **Neutral wording says what the code now does**, never what could be exploited: in the plan, the title, the commits, the
+  description, the test names, the comments and the review replies.
+- **It keeps every gate.** It starts with a test that fails without the fix, and its changed lines are covered. That the test
+  failed, and why it matters, is said in Jira.
+- **A person releases and deploys**, never an agent. The person who merges first checks that the deploying repository's
+  change is ready.
+- **A defect found on the way to something else** is told to the person, for Jira. No test, comment or text here shows it
+  before its own fix does.
 
 ---
 
